@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-private struct WidgetWord: Decodable {
+struct WidgetWord: Decodable {
     let w: String
     let lv: Int
     let s: [[String]]
