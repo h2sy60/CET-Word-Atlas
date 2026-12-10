@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'CETWordAtlas/**'
+      - 'CETWordAtlasWidget/**'
       - 'CETWordAtlas.xcodeproj/**'
       - 'scripts/make_icon.py'
       - 'scripts/fetch_media.py'
