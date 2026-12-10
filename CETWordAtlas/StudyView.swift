@@ -49,6 +49,7 @@ struct StudyView: View {
                     emptyView
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .appBackground()
             .navigationTitle("学习")
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -64,6 +65,16 @@ struct StudyView: View {
 
     private var currentWord: Word? {
         index < queue.count ? queue[index] : nil
+    }
+
+    /// Beyond today's quota: pull the next group of new words.
+    private func extraStudy() {
+        queue = store.newWords(
+            book: store.book, limit: max(1, store.settings.groupSize))
+        index = 0
+        stage = .front
+        peek = .none
+        groupWords = []
     }
 
     private func restart() {
@@ -87,8 +98,10 @@ struct StudyView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             ReportShareButton()
-            Button("重新检查队列") { restart() }
+            Button("继续学 \(store.settings.groupSize) 个新词") { extraStudy() }
                 .buttonStyle(.glassProminent)
+            Button("重新检查队列") { restart() }
+                .buttonStyle(.glass)
         }
         .padding(28)
         .glassCard()
