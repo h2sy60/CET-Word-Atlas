@@ -67,8 +67,8 @@ struct StudyView: View {
     @State private var progressHighWater: Double = 0
     @State private var sessionWrongIds: Set<String> = []
     @State private var expandedSummaryId: String?
-    @State private var summaryShowPhonetic = false
-    @State private var summaryPhoneticIds: Set<String> = []
+    @State private var summaryExpandAll = false
+    @State private var summaryShowPhonetic = true
     @Environment(\.scenePhase) private var scenePhase
 
     // Group spelling test state
@@ -1170,22 +1170,33 @@ struct StudyView: View {
         max(0, targetIds.count - completedIds.count)
     }
 
-    /// 不背单词-style group summary: title 小结, tappable rows that
-    /// expand to phonetic + meaning + favorite, fixed bottom bar.
+    /// 不背单词-style group summary over the blurred wallpaper:
+    /// eye expands/collapses every row, abc toggles phonetics.
     private var groupDoneView: some View {
         VStack(spacing: 0) {
             ZStack {
                 Text("小结")
                     .font(.title3.bold())
-                HStack {
+                HStack(spacing: 18) {
                     Spacer()
                     Button {
                         summaryShowPhonetic.toggle()
                     } label: {
-                        Image(systemName: summaryShowPhonetic
+                        Text("abc")
+                            .font(.headline)
+                            .underline(summaryShowPhonetic)
+                            .foregroundStyle(.primary)
+                            .padding(6)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        summaryExpandAll.toggle()
+                    } label: {
+                        Image(systemName: summaryExpandAll
                             ? "eye.fill" : "eye.slash")
-                            .foregroundStyle(.secondary)
-                            .padding(8)
+                            .foregroundStyle(.primary)
+                            .padding(6)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1198,10 +1209,8 @@ struct StudyView: View {
                 VStack(spacing: 0) {
                     ForEach(summaryWords) { word in
                         summaryRow(word)
-                        Divider().opacity(0.35)
                     }
                 }
-                .padding(.horizontal, 20)
             }
             VStack(spacing: 10) {
                 Text(mode == .review
@@ -1213,6 +1222,7 @@ struct StudyView: View {
                     Button {
                         groupWords = []
                         expandedSummaryId = nil
+                        summaryExpandAll = false
                         engine?.setGroupState(ids: [], awaiting: false)
                         stage = .front
                         saveSession()
@@ -1231,40 +1241,49 @@ struct StudyView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 24)
+            .background(.white.opacity(0.35))
         }
-        .background(Color.white)
     }
 
     @ViewBuilder
     private func summaryRow(_ word: Word) -> some View {
-        let expanded = expandedSummaryId == word.id
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        let expanded = summaryExpandAll || expandedSummaryId == word.id
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if sessionWrongIds.contains(word.id)
                     || (engine?.snapshot.wrongWordIds.contains(word.id) ?? false) {
                     Circle().fill(.orange).frame(width: 8, height: 8)
                 }
                 Text(word.headword)
-                    .font(.headline)
+                    .font(.title2.weight(.semibold))
+                if expanded, summaryShowPhonetic, !word.uk.isEmpty {
+                    Text(word.uk.split(separator: ";").first.map(String.init) ?? word.uk)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
-                Text(mode == .review ? "复习完成" : "学习完成")
-                    .font(.subheadline)
-                    .foregroundStyle(.teal)
+                if !expanded {
+                    Text(mode == .review ? "复习完成" : "学习完成")
+                        .font(.body)
+                        .foregroundStyle(.teal)
+                }
             }
             if expanded {
-                HStack(spacing: 10) {
-                    if !word.uk.isEmpty,
-                       summaryShowPhonetic || summaryPhoneticIds.contains(word.id) {
-                        Text(word.uk.split(separator: ";").first.map(String.init) ?? word.uk)
-                            .font(.subheadline)
+                ForEach(Array(word.senses.enumerated()), id: \.offset) { _, sense in
+                    if sense.count > 1 {
+                        Text(sense[0].isEmpty ? sense[1] : "\(sense[0]) \(sense[1])")
+                            .font(.body)
                             .foregroundStyle(.secondary)
                     }
+                }
+                HStack {
                     Button {
-                        summaryPhoneticIds.insert(word.id)
                         speech.play(word: word, accent: store.settings.accent)
                     } label: {
                         Image(systemName: "speaker.wave.2.fill")
                             .foregroundStyle(.teal)
+                            .padding(4)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     Spacer()
@@ -1273,22 +1292,27 @@ struct StudyView: View {
                     } label: {
                         Image(systemName: store.isFavorite(word)
                             ? "star.fill" : "star")
+                            .font(.title3)
                             .foregroundStyle(.orange)
+                            .padding(4)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
-                Text(word.allZH)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 8)
-        .background(expanded
-            ? Color.primary.opacity(0.06) : Color.clear)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(expanded ? Color.white.opacity(0.38) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture {
-            expandedSummaryId = expanded ? nil : word.id
+            if summaryExpandAll {
+                summaryExpandAll = false
+                expandedSummaryId = nil
+            } else {
+                expandedSummaryId = expanded ? nil : word.id
+            }
         }
     }
 
