@@ -991,10 +991,7 @@ struct StudyView: View {
                         Divider().opacity(0.35)
                     }
                 }
-                .padding(.horizontal, 16)
-                .glassCard()
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 20)
             }
             VStack(spacing: 10) {
                 Text(mode == .review
@@ -1024,8 +1021,8 @@ struct StudyView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 24)
-            .background(.white.opacity(0.55))
         }
+        .background(Color.white)
     }
 
     @ViewBuilder
@@ -1047,7 +1044,7 @@ struct StudyView: View {
             if expanded {
                 HStack(spacing: 10) {
                     if !word.uk.isEmpty {
-                        Text(word.uk)
+                        Text(word.uk.split(separator: ";").first.map(String.init) ?? word.uk)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
