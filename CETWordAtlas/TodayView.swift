@@ -3,6 +3,8 @@ import SwiftUI
 struct TodayView: View {
     @EnvironmentObject private var store: Store
     @Binding var selectedTab: Int
+    @Binding var studyMode: StudyMode
+    @Binding var studySession: Int
 
     var body: some View {
         NavigationStack {
@@ -92,13 +94,17 @@ struct TodayView: View {
         let quota = max(0, store.settings.dailyNew - store.todayLog().newCount)
         let newToday = min(quota, store.remainingNewCount(book: store.book))
         return HStack(spacing: 12) {
-            learnReviewButton(title: "Learn", count: newToday)
-            learnReviewButton(title: "Review", count: due)
+            learnReviewButton(title: "Learn", count: newToday, mode: .learn)
+            learnReviewButton(title: "Review", count: due, mode: .review)
         }
     }
 
-    private func learnReviewButton(title: String, count: Int) -> some View {
+    private func learnReviewButton(
+        title: String, count: Int, mode: StudyMode
+    ) -> some View {
         Button {
+            studyMode = mode
+            studySession += 1
             selectedTab = 1
         } label: {
             VStack(alignment: .leading, spacing: 2) {

@@ -1,17 +1,23 @@
 import SwiftUI
 
-/// Immersive study session, modeled on 不背单词's flow:
-/// self-rate -> choose meaning -> recall from Chinese, in groups with a
-/// spelling test after each group. Swipe the front card left/right to
-/// peek at examples / word family.
+enum StudyMode {
+    case today   // due reviews, then today's new words (学习 tab)
+    case learn   // new words only (home Learn button)
+    case review  // due reviews only (home Review button)
+}
+
+/// Immersive study session, modeled on 不背单词's flow: a new word
+/// passes three interleaved gates (choose meaning -> example hint ->
+/// bare word), a miss resets it; reviews mix self-rating and
+/// choose-meaning. Groups end with a spelling test.
 struct StudyView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var speech: SpeechService
+    @Binding var mode: StudyMode
+    @Binding var session: Int
 
     private enum Stage {
         case front        // self-rate 认识 / 模糊 / 不认识
-        case choice       // choose the Chinese meaning
-        case recall       // see Chinese, recall English
         case detail       // full entry + FSRS grade
         case spelling     // group spelling test
     }
@@ -24,7 +30,6 @@ struct StudyView: View {
     @State private var peek: Peek = .none
     @State private var options: [String] = []
     @State private var pickedOption: String?
-    @State private var recallRevealed = false
     @State private var finishedCount = 0
     @State private var requeued: [String: Int] = [:]
     @State private var started = false
@@ -66,6 +71,7 @@ struct StudyView: View {
                 }
             }
             .onChange(of: store.book) { _, _ in restart() }
+            .onChange(of: session) { _, _ in restart() }
         }
     }
 
@@ -102,18 +108,33 @@ struct StudyView: View {
     private func extraStudy() {
         queue = store.newWords(
             book: store.book, limit: max(1, store.settings.groupSize))
-        index = 0
-        stage = .front
-        peek = .none
-        groupWords = []
+        resetSessionState()
     }
 
     private func restart() {
-        queue = store.todayQueue(book: store.book)
+        switch mode {
+        case .today:
+            queue = store.todayQueue(book: store.book)
+        case .learn:
+            let quota = max(0, store.settings.dailyNew
+                - store.todayLog().newCount)
+            queue = store.newWords(book: store.book, limit: quota)
+        case .review:
+            queue = store.dueWords(book: store.book)
+        }
+        finishedCount = 0
+        resetSessionState()
+    }
+
+    private func resetSessionState() {
         index = 0
         stage = .front
         peek = .none
-        finishedCount = 0
+        options = []
+        pickedOption = nil
+        lastCorrect = true
+        learnStage = [:]
+        hintShownFor = nil
         requeued = [:]
         groupWords = []
     }
@@ -154,8 +175,6 @@ struct StudyView: View {
 
                 switch stage {
                 case .front: frontCard(word: word)
-                case .choice: choiceCard(word: word)
-                case .recall: recallCard(word: word)
                 case .detail:
                     WordDetailView(word: word)
                         .padding(18)
@@ -173,7 +192,9 @@ struct StudyView: View {
     @ViewBuilder
     private func frontCard(word: Word) -> some View {
         if store.card(for: word) != nil {
-            if word.id.hashValue % 2 == 0 {
+            // Stable per word across launches (String.hashValue is
+            // seeded per process, so it would flip question types).
+            if word.id.unicodeScalars.reduce(0, { $0 + Int($1.value) }) % 2 == 0 {
                 learnFront(word: word)
             } else {
                 reviewFront(word: word)
@@ -370,17 +391,13 @@ struct StudyView: View {
     private func bottomAction(word: Word) -> some View {
         VStack(spacing: 6) {
             Button {
-                if let pickedOption {
-                    if pickedOption == word.primaryZH {
-                        recallRevealed = false
-                        stage = .recall
-                    } else {
-                        stage = .detail
-                    }
-                } else {
-                    pendingGrade = pickedOption == nil ? .again : .hard
-                    stage = .detail
+                // Gate 1 always ends on the detail page; the word then
+                // re-enters the queue for gates 2 and 3. No recall step.
+                if pickedOption == nil {
+                    lastCorrect = false
+                    pendingGrade = .again
                 }
+                stage = .detail
             } label: {
                 Text(pickedOption == nil ? "看答案" : "继续")
                     .font(.title3.weight(.semibold))
@@ -396,55 +413,7 @@ struct StudyView: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder
-    private func peekPanel(word: Word) -> some View {
-        switch peek {
-        case .none:
-            EmptyView()
-        case .examples:
-            VStack(alignment: .leading, spacing: 8) {
-                Text("例句").font(.headline)
-                ForEach(Array(word.examples.prefix(2).enumerated()), id: \.offset) { _, ex in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ex.first ?? "")
-                        if ex.count > 1, !ex[1].isEmpty {
-                            Text(ex[1]).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .glassCard(cornerRadius: 16)
-        case .family:
-            VStack(alignment: .leading, spacing: 8) {
-                Text("搭配 · 词族").font(.headline)
-                if word.col.isEmpty && word.fam.isEmpty {
-                    Text("暂无").foregroundStyle(.secondary)
-                }
-                ForEach(word.col.prefix(3), id: \.self) { Text($0).font(.subheadline) }
-                ForEach(word.fam.prefix(4), id: \.self) { Text($0).font(.subheadline) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .glassCard(cornerRadius: 16)
-        }
-    }
-
-    private func rateButton(
-        _ title: String, tint: Color, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-        }
-        .buttonStyle(.glass)
-        .tint(tint)
-    }
-
-    // MARK: - Stage 2: choose meaning
+    // MARK: - Choose-meaning options
 
     private func makeOptions(word: Word) {
         var distractors: [String] = []
@@ -463,91 +432,15 @@ struct StudyView: View {
         pickedOption = nil
     }
 
-    private func choiceCard(word: Word) -> some View {
-        VStack(spacing: 16) {
-            Text(word.headword)
-                .font(.system(size: 36, weight: .bold, design: .rounded))
-            PronunciationRow(word: word)
-            Text("选出它的意思").foregroundStyle(.secondary)
-            VStack(spacing: 10) {
-                ForEach(options, id: \.self) { option in
-                    Button {
-                        pickOption(option, word: word)
-                    } label: {
-                        HStack {
-                            Text(option).font(.headline)
-                            Spacer()
-                            if let pickedOption {
-                                if option == word.primaryZH {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.green)
-                                } else if option == pickedOption {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.red)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.glass)
-                    .disabled(pickedOption != nil)
-                }
-            }
-            if let pickedOption {
-                Button(pickedOption == word.primaryZH ? "下一步：想英文" : "看详情") {
-                    if pickedOption == word.primaryZH {
-                        recallRevealed = false
-                        stage = .recall
-                    } else {
-                        stage = .detail
-                    }
-                }
-                .buttonStyle(.glassProminent)
-            }
-        }
-        .padding(18)
-        .glassCard()
-    }
-
     private func pickOption(_ option: String, word: Word) {
         guard pickedOption == nil else { return }
         pickedOption = option
-        store.recordPractice(correct: option == word.primaryZH, word: word)
-    }
-
-    // MARK: - Stage 3: recall from Chinese
-
-    private func recallCard(word: Word) -> some View {
-        VStack(spacing: 16) {
-            Text(word.primaryZH)
-                .font(.title.bold())
-                .multilineTextAlignment(.center)
-            if !word.primaryPOS.isEmpty {
-                Text(word.primaryPOS).italic().foregroundStyle(.teal)
-            }
-            if recallRevealed {
-                Text(word.headword)
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                PronunciationRow(word: word)
-                gradeButtons(word: word)
-            } else {
-                Text("在心里拼出这个英文单词")
-                    .foregroundStyle(.secondary)
-                Button {
-                    withAnimation(.spring(duration: 0.35)) { recallRevealed = true }
-                    speech.play(word: word, accent: store.settings.accent)
-                } label: {
-                    Label("显示英文", systemImage: "eye.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.glassProminent)
-            }
-        }
-        .padding(18)
-        .glassCard()
+        let correct = option == word.primaryZH
+        // New words: drives the three-gate advance/reset. Reviews:
+        // drives the FSRS grade applied from the detail page.
+        lastCorrect = correct
+        pendingGrade = correct ? .good : .again
+        store.recordPractice(correct: correct, word: word)
     }
 
     // MARK: - Grading + grouping
@@ -558,6 +451,7 @@ struct StudyView: View {
         let current = learnStage[word.id] ?? 0
         options = []
         pickedOption = nil
+        if hintShownFor == word.id { hintShownFor = nil }
         if lastCorrect, current >= 2 {
             learnStage[word.id] = nil
             apply(grade: .good, word: word)
@@ -609,45 +503,6 @@ struct StudyView: View {
             }
             .buttonStyle(.plain)
         }
-    }
-
-    private func gradeButtons(word: Word) -> some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                ForEach(Grade.allCases, id: \.self) { grade in
-                    Button {
-                        apply(grade: grade, word: word)
-                    } label: {
-                        VStack(spacing: 3) {
-                            Text(grade.title).font(.headline)
-                            Text(intervalLabel(word: word, grade: grade))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.glass)
-                    .tint(color(for: grade))
-                }
-            }
-        }
-    }
-
-    private func color(for grade: Grade) -> Color {
-        switch grade {
-        case .again: return .red
-        case .hard: return .orange
-        case .good: return .teal
-        case .easy: return .green
-        }
-    }
-
-    private func intervalLabel(word: Word, grade: Grade) -> String {
-        let seconds = FSRS.previewInterval(
-            card: store.card(for: word), grade: grade,
-            now: Date(), retention: store.settings.retention)
-        return FSRS.formatInterval(seconds)
     }
 
     private func apply(grade: Grade, word: Word) {
