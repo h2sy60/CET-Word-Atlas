@@ -9,7 +9,7 @@ struct TodayView: View {
             ZStack {
                 wallpaperBackground
                 VStack(spacing: 16) {
-                    headerLine
+                    HStack { headerLine; Spacer() }
                     Spacer()
                     dailyCard
                     Spacer()
@@ -20,8 +20,10 @@ struct TodayView: View {
                 .padding(16)
                 .padding(.bottom, 8)
             }
-            .navigationTitle("上岸计划")
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .tabBar)
         }
     }
 
@@ -29,12 +31,16 @@ struct TodayView: View {
     private var wallpaperBackground: some View {
         if let daily = store.dailyWord(book: store.book),
            let url = daily.imageURL {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    AppBackground()
+            GeometryReader { geo in
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        AppBackground()
+                    }
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
             }
             .ignoresSafeArea()
             LinearGradient(
@@ -120,8 +126,7 @@ struct TodayView: View {
                     to: Calendar.current.startOfDay(for: exam)).day ?? 0)
                 Text("· 距考试 \(days) 天")
             }
-            Spacer()
-            Text("\(store.learnedCount(book: store.book))/\(store.bookWords(store.book).count)")
+            Text("· \(store.learnedCount(book: store.book))/\(store.bookWords(store.book).count)")
         }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(.primary)

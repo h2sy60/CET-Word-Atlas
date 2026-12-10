@@ -27,13 +27,7 @@ struct ProfileView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     entriesCard
-                    settingsCard
-                    statsCard
-                    weeklyCard
-                    HeatmapCardView()
-                    ReportShareButton()
-                    dataCard
-                    aboutCard
+                    menuCard
                 }
                 .padding(16)
             }
@@ -92,6 +86,46 @@ struct ProfileView: View {
                 Text(message ?? "")
             }
         }
+    }
+
+    private var menuCard: some View {
+        VStack(spacing: 0) {
+            entryRow("学习设置", icon: "slider.horizontal.3", value: "") {
+                subPage("学习设置") { settingsCard }
+            }
+            Divider().opacity(0.4)
+            entryRow("学习数据", icon: "chart.bar.fill", value: "") {
+                subPage("学习数据") {
+                    statsCard
+                    weeklyCard
+                    HeatmapCardView()
+                    ReportShareButton()
+                }
+            }
+            Divider().opacity(0.4)
+            entryRow("数据", icon: "externaldrive.fill", value: "") {
+                subPage("数据") { dataCard }
+            }
+            Divider().opacity(0.4)
+            entryRow("关于", icon: "info.circle.fill", value: appVersion) {
+                subPage("关于") { aboutCard }
+            }
+        }
+        .padding(.horizontal, 16)
+        .glassCard()
+    }
+
+    private func subPage<Content: View>(
+        _ title: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        ScrollView {
+            VStack(spacing: 16) { content() }
+                .padding(16)
+        }
+        .appBackground()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     private var entriesCard: some View {

@@ -32,7 +32,7 @@ struct LibraryView: View {
                     } label: {
                         row(word)
                     }
-                    .listRowBackground(Color.white)
+                    .listRowBackground(Color.clear)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -72,19 +72,11 @@ struct LibraryView: View {
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {
-                        Color.indigo.opacity(0.4)
+                        Color.black.opacity(0.05)
                     }
                 }
-                .frame(width: 48, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            } else {
-                ZStack {
-                    Color.indigo.opacity(0.4)
-                    Text(String(word.headword.prefix(1)).uppercased())
-                        .font(.headline)
-                }
-                .frame(width: 48, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {

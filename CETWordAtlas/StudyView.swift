@@ -29,6 +29,8 @@ struct StudyView: View {
     @State private var requeued: [String: Int] = [:]
     @State private var started = false
     @State private var pendingGrade: Grade = .good
+    @State private var learnStage: [String: Int] = [:]
+    @State private var lastCorrect = true
 
     // Group spelling test state
     @State private var groupWords: [Word] = []
@@ -52,8 +54,10 @@ struct StudyView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { blurredWallpaper }
-            .navigationTitle("学习")
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .tabBar)
             .onAppear {
                 if !started {
                     restart()
@@ -77,6 +81,7 @@ struct StudyView: View {
                     AppBackground()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scaleEffect(1.25)
             .blur(radius: 55)
             .saturation(1.15)
@@ -168,8 +173,10 @@ struct StudyView: View {
     private func frontCard(word: Word) -> some View {
         if store.card(for: word) != nil {
             reviewFront(word: word)
-        } else {
+        } else if (learnStage[word.id] ?? 0) == 0 {
             learnFront(word: word)
+        } else {
+            hintFront(word: word, stage: learnStage[word.id] ?? 1)
         }
     }
 
@@ -210,6 +217,64 @@ struct StudyView: View {
     ) -> some View {
         Button {
             pendingGrade = grade
+            stage = .detail
+        } label: {
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Capsule().fill(color).frame(width: 28, height: 5)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Stage 2: example hint. Stage 3: bare word, last gate.
+    private func hintFront(word: Word, stage: Int) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(word.headword)
+                .font(.system(size: 48, weight: .bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            PronunciationRow(word: word)
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.white.opacity(0.45))
+                .frame(width: 220, height: 26)
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.white.opacity(0.45))
+                .frame(width: 150, height: 26)
+            if stage == 1, let ex = word.examples.first, let en = ex.first {
+                Text(en)
+                    .font(.title3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: 16)
+                        .fill(.white.opacity(0.5)))
+            }
+            Spacer(minLength: 40)
+            if stage >= 2 {
+                Text("本词最后一关：请在无提示的情况下回想释义")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+            }
+            HStack(spacing: 0) {
+                knowButton("认识", color: .teal, correct: true)
+                knowButton("不认识", color: .red, correct: false)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            speech.play(word: word, accent: store.settings.accent)
+        }
+    }
+
+    private func knowButton(_ title: String, color: Color, correct: Bool) -> some View {
+        Button {
+            lastCorrect = correct
             stage = .detail
         } label: {
             VStack(spacing: 6) {
@@ -465,10 +530,33 @@ struct StudyView: View {
 
     // MARK: - Grading + grouping
 
+    /// 不背单词 learn logic: choice -> example -> bare word,
+    /// interleaved; a miss resets the word to stage 0.
+    private func advanceLearn(word: Word) {
+        let current = learnStage[word.id] ?? 0
+        options = []
+        pickedOption = nil
+        if lastCorrect, current >= 2 {
+            learnStage[word.id] = nil
+            apply(grade: .good, word: word)
+            return
+        }
+        learnStage[word.id] = lastCorrect ? current + 1 : 0
+        queue.append(word)
+        withAnimation(.spring(duration: 0.35)) {
+            index += 1
+            stage = .front
+        }
+    }
+
     private func nextWrongButtons(word: Word) -> some View {
         HStack(spacing: 0) {
             Button {
-                apply(grade: pendingGrade, word: word)
+                if store.card(for: word) == nil {
+                    advanceLearn(word: word)
+                } else {
+                    apply(grade: pendingGrade, word: word)
+                }
             } label: {
                 VStack(spacing: 6) {
                     Text("下一词")
@@ -481,7 +569,12 @@ struct StudyView: View {
             }
             .buttonStyle(.plain)
             Button {
-                apply(grade: .again, word: word)
+                if store.card(for: word) == nil {
+                    lastCorrect = false
+                    advanceLearn(word: word)
+                } else {
+                    apply(grade: .again, word: word)
+                }
             } label: {
                 VStack(spacing: 6) {
                     Text("记错了")
