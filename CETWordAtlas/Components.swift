@@ -337,6 +337,7 @@ struct WordDetailView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .glassEffect(.regular, in: Capsule())
+        .contentShape(Capsule())
     }
 
     private var noteSection: some View {

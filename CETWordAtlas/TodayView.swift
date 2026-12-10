@@ -2,9 +2,8 @@ import SwiftUI
 
 struct TodayView: View {
     @EnvironmentObject private var store: Store
-    @Binding var selectedTab: Int
     @Binding var studyMode: StudyMode
-    @Binding var studySession: Int
+    @Binding var showStudy: Bool
 
     var body: some View {
         NavigationStack {
@@ -81,6 +80,7 @@ struct TodayView: View {
                 .padding(.horizontal, 28)
                 .padding(.vertical, 22)
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28))
+                .contentShape(RoundedRectangle(cornerRadius: 28))
             }
             .buttonStyle(.plain)
             if let error = store.loadError {
@@ -104,8 +104,7 @@ struct TodayView: View {
     ) -> some View {
         Button {
             studyMode = mode
-            studySession += 1
-            selectedTab = 1
+            showStudy = true
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -118,6 +117,7 @@ struct TodayView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(.plain)
     }
@@ -180,6 +180,7 @@ struct TodayView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 52)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
     }
 
 }

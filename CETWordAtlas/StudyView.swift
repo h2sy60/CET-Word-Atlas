@@ -14,7 +14,7 @@ struct StudyView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var speech: SpeechService
     @Binding var mode: StudyMode
-    @Binding var session: Int
+    @Environment(\.dismiss) private var dismiss
 
     private enum Stage {
         case front        // self-rate 认识 / 模糊 / 不认识
@@ -60,6 +60,18 @@ struct StudyView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { blurredWallpaper }
+            .overlay(alignment: .topLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .padding(10)
+                        .glassEffect(.regular, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 16)
+            }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -71,7 +83,6 @@ struct StudyView: View {
                 }
             }
             .onChange(of: store.book) { _, _ in restart() }
-            .onChange(of: session) { _, _ in restart() }
         }
     }
 
@@ -171,6 +182,7 @@ struct StudyView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
+                .padding(.leading, 44)
                 ProgressView(value: Double(index), total: Double(max(1, queue.count)))
 
                 switch stage {
@@ -253,6 +265,7 @@ struct StudyView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -284,6 +297,7 @@ struct StudyView: View {
                     }
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -328,6 +342,7 @@ struct StudyView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -367,6 +382,7 @@ struct StudyView: View {
                         .background(
                             RoundedRectangle(cornerRadius: 16)
                                 .fill(optionBackground(option, word: word)))
+                        .contentShape(RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
                     .disabled(pickedOption != nil)

@@ -4,7 +4,7 @@ struct ContentView: View {
     @EnvironmentObject private var store: Store
     @State private var selectedTab = 0
     @State private var studyMode: StudyMode = .today
-    @State private var studySession = 0
+    @State private var showStudy = false
 
     var body: some View {
         Group {
@@ -20,13 +20,11 @@ struct ContentView: View {
 
     private var tabs: some View {
         TabView(selection: $selectedTab) {
-            TodayView(
-                selectedTab: $selectedTab, studyMode: $studyMode,
-                studySession: $studySession)
+            TodayView(studyMode: $studyMode, showStudy: $showStudy)
                 .tabItem { Label("今日", systemImage: "sun.max.fill") }
                 .tag(0)
-            StudyView(mode: $studyMode, session: $studySession)
-                .tabItem { Label("学习", systemImage: "rectangle.stack.fill") }
+            NavigationStack { PracticeView() }
+                .tabItem { Label("练习", systemImage: "pencil.and.list.clipboard") }
                 .tag(1)
             LibraryView()
                 .tabItem { Label("词库", systemImage: "books.vertical.fill") }
@@ -34,6 +32,9 @@ struct ContentView: View {
             ProfileView()
                 .tabItem { Label("我的", systemImage: "person.crop.circle.fill") }
                 .tag(3)
+        }
+        .fullScreenCover(isPresented: $showStudy) {
+            StudyView(mode: $studyMode)
         }
     }
 }
@@ -72,6 +73,7 @@ struct BookPickerView: View {
                     }
                     .padding(20)
                     .glassCard()
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
