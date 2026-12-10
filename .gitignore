@@ -1,4 +1,7 @@
 # Generated app icon (run scripts/make_icon.py before building)
+
+# Bundled media fetched at build time (scripts/fetch_media.py)
+CETWordAtlas/Resources/Media/
 CETWordAtlas/Assets.xcassets/AppIcon.appiconset/icon-*.png
 
 # Build products

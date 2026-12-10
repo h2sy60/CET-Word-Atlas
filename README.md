@@ -11,7 +11,7 @@
 
 - **今日**：四级 / 六级词书切换、待复习与今日新词配额、已学进度环、
   已掌握数、连续学习天数、近 90 天学习热力图。
-- **学习 / 复习**：插画词卡（远程加载）、英音 / 美音发音、点开显示
+- **学习 / 复习**：插画词卡（图片内置）、英音 / 美音发音、点开显示
   释义 / 例句 / 搭配 / 词族 / 提示；四档评分（忘记 / 困难 / 记得 / 简单）
   带下次间隔预览，FSRS 间隔复习调度（本地实现的 FSRS-5 默认权重算法，
   与参考项目所用 ts-fsrs 同模型，学习步简化为单步 10 分钟）。
@@ -35,7 +35,7 @@
 - 词表以 [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)
   的《全国大学英语四、六级考试大纲（2016 年修订版）》5278 词为准。
 - 其中 4164 词（四级 3413、六级新增 751）与 word-atlas 词条匹配，
-  复用其释义、例句、搭配、词族、提示，插画与英美录音在线加载；
+  复用其释义、例句、搭配、词族、提示，插画与英美录音在构建时下载并打包进应用，离线可用；
   未匹配的词条使用 CET 词表的释义、英式音标与例句，发音走系统合成。
 - 学习顺序：先四级后六级新增，组内按 CEFR 等级、再按考试词频降序。
 - 内置词库文件 `CETWordAtlas/Resources/cet-words.json`（约 4.1 MB）由
@@ -77,7 +77,8 @@ IPA 未签名，安装需要自签工具（如 AltStore、SideStore 等）。
   [designfuchen/word-atlas](https://github.com/designfuchen/word-atlas)，
   按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用，
   署名 **Word Atlas contributors（词光）**。插画与录音通过该仓库的
-  raw 链接在线加载，不打包进应用。
+  构建时由 `scripts/fetch_media.py` 下载打包进应用（仓库本身不含二进制
+  素材）；例句朗读仍在线加载。本地构建前先跑一遍该脚本。
 - 四六级词表数据：来自
   [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)，
   按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)

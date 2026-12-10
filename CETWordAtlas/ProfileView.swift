@@ -191,7 +191,7 @@ struct ProfileView: View {
     private var aboutCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("数据来源与许可").font(.headline)
-            Text("词条结构、插画与录音来自开源项目「词光 · Word Atlas」（designfuchen/word-atlas），数据按 CC BY 4.0 使用，署名 Word Atlas contributors（词光）；插画与录音在线加载。")
+            Text("词条结构、插画与录音来自开源项目「词光 · Word Atlas」（designfuchen/word-atlas），数据按 CC BY 4.0 使用，署名 Word Atlas contributors（词光）；插画与英美发音已内置，例句朗读在线加载。")
             Text("四六级词表来自 exam-data/CETVocabulary（《全国大学英语四、六级考试大纲（2016 年修订版）》5278 词），数据按 CC BY-NC-SA 4.0 使用（非商业、相同方式共享）。")
             Text("间隔复习为本地实现的 FSRS-5 算法（默认权重），与参考项目所用 ts-fsrs 同模型，学习步简化为单步。")
             Text("释义与例句未经逐条人工审校，可能存在错误；本应用与四六级考试主办方无关。")

@@ -40,14 +40,26 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
     private static let mediaBase =
         "https://raw.githubusercontent.com/designfuchen/word-atlas/main/public/atlas"
 
+    /// Illustration and UK/US audio are bundled in Media/ at build time
+    /// (scripts/fetch_media.py); fall back to the upstream URL when a
+    /// build was made without fetching media first.
+    private func bundledURL(_ subdir: String, _ ext: String) -> URL? {
+        guard let media else { return nil }
+        return Bundle.main.url(
+            forResource: media, withExtension: ext,
+            subdirectory: "Media/\(subdir)")
+    }
+
     var imageURL: URL? {
-        media.map { URL(string: "\(Self.mediaBase)/img/\($0).webp")! }
+        bundledURL("img", "webp")
+            ?? media.map { URL(string: "\(Self.mediaBase)/img/\($0).webp")! }
     }
-    var thumbURL: URL? {
-        media.map { URL(string: "\(Self.mediaBase)/thumb/\($0).webp")! }
-    }
+    var thumbURL: URL? { imageURL }
     func audioURL(accent: Accent) -> URL? {
-        media.map { URL(string: "\(Self.mediaBase)/audio/\(accent.rawValue)/\($0).mp3")! }
+        bundledURL(accent.rawValue, "mp3")
+            ?? media.map {
+                URL(string: "\(Self.mediaBase)/audio/\(accent.rawValue)/\($0).mp3")!
+            }
     }
     var exampleAudioURL: URL? {
         media.map { URL(string: "\(Self.mediaBase)/audio/ex/\($0).mp3")! }
