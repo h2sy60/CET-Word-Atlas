@@ -14,6 +14,7 @@ Source: designfuchen/word-atlas (CC BY 4.0, Word Atlas contributors).
 import argparse
 import concurrent.futures
 import json
+import random
 import sys
 import time
 import urllib.request
@@ -34,7 +35,7 @@ def download(task: tuple[str, Path]) -> str | None:
     if dest.exists() and dest.stat().st_size > 0:
         return None
     last_error: Exception | None = None
-    for attempt in range(4):
+    for attempt in range(6):
         try:
             req = urllib.request.Request(
                 url, headers={"User-Agent": "CET-Word-Atlas fetch_media"})
@@ -49,7 +50,7 @@ def download(task: tuple[str, Path]) -> str | None:
             return None
         except Exception as exc:  # retry transient network failures
             last_error = exc
-            time.sleep(1.5 * (attempt + 1))
+            time.sleep(min(30, 2 ** attempt) + random.uniform(0, 2))
     return f"{url}: {last_error}"
 
 
@@ -75,13 +76,22 @@ def main() -> None:
     print(f"fetching {len(tasks)} files for {len(media_ids)} words")
     failures = []
     done = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=48) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
         for error in pool.map(download, tasks):
             done += 1
             if error:
                 failures.append(error)
             if done % 2000 == 0:
                 print(f"  {done}/{len(tasks)}")
+    if failures:
+        print(f"retrying {len(failures)} failed downloads slowly")
+        failed_urls = {f.rsplit(": ", 1)[0] for f in failures}
+        retry_tasks = [task for task in tasks if task[0] in failed_urls]
+        failures = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            for error in pool.map(download, retry_tasks):
+                if error:
+                    failures.append(error)
     if failures:
         print(f"{len(failures)} downloads failed:", file=sys.stderr)
         for failure in failures[:20]:
