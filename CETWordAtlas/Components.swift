@@ -35,7 +35,7 @@ struct LevelBadge: View {
     let word: Word
 
     var body: some View {
-        Text(word.isCET6Addition ? "六级" : "四级")
+        Text(word.lv == 7 ? "考研" : word.isCET6Addition ? "六级" : "四级")
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7)
             .padding(.vertical, 3)

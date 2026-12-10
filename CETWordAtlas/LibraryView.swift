@@ -6,7 +6,8 @@ struct LibraryView: View {
     private enum Filter: String, CaseIterable {
         case all = "全部"
         case cet4 = "四级"
-        case cet6 = "六级新增"
+        case cet6 = "六级"
+        case kaoyan = "考研"
         case learning = "学习中"
         case mastered = "已掌握"
     }
@@ -54,6 +55,8 @@ struct LibraryView: View {
                 if word.lv != 4 { return false }
             case .cet6:
                 if word.lv != 6 { return false }
+            case .kaoyan:
+                if word.lv != 7 { return false }
             case .learning:
                 guard let card = store.card(for: word), !card.isMastered else { return false }
             case .mastered:
