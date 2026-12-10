@@ -2,7 +2,7 @@
 
 把单词变成画面，让复习有迹可循。
 
-一款面向大学英语四级 / 六级的 iOS 背词应用，参照开源项目
+一款面向大学英语四级 / 六级 / 考研的 iOS 背词应用，参照开源项目
 [词光 · Word Atlas](https://github.com/designfuchen/word-atlas) 的学习方式
 （插画词卡、英美发音、例句、间隔复习、星图进度）重新实现：
 全程 Swift 6 + SwiftUI，iOS 26 Liquid Glass（液态玻璃）设计，零第三方依赖。
@@ -14,8 +14,8 @@
   成绩单分享图。
 - **学习 / 复习**：插画词卡（图片内置）、英音 / 美音发音、点开显示
   释义 / 例句 / 搭配 / 词族 / 提示；四档评分（忘记 / 困难 / 记得 / 简单）
-  带下次间隔预览，FSRS 间隔复习调度（本地实现的 FSRS-5 默认权重算法，
-  与参考项目所用 ts-fsrs 同模型，学习步简化为单步 10 分钟）。
+  带下次间隔预览，FSRS-6 间隔复习调度（本地实现的 FSRS-6 官方默认权重，
+  学习步简化为单步 10 分钟）。
   队列为到期复习优先 + 每日新词配额，忘记的卡会在本轮稍后重现。
   三阶段流程（自评认识程度 → 选义 → 看中文想英文），左右滑看例句 /
   搭配词族；每组学完有拼写测试，错词回炉。高频 / 常用词有标记，
@@ -40,11 +40,17 @@
 
 | 词书 | 词数 |
 | --- | --- |
+| 四级核心 | 1993（四级按词频前约 2000） |
 | 四级 | 4025 |
 | 六级（含四级） | 5278（其中六级新增 1253） |
+| 考研核心 | 3049（真题核心词） |
+| 考研 | 5528（大纲完整词表） |
 
-- 词表以 [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)
-  的《全国大学英语四、六级考试大纲（2016 年修订版）》5278 词为准。
+- 四六级词表以 [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)
+  的《全国大学英语四、六级考试大纲（2016 年修订版）》5278 词为准；
+  考研词表以 [exam-data/NETEMVocabulary](https://github.com/exam-data/NETEMVocabulary)
+  的考研大纲词表（5528 词）与真题核心词（3049 词）为准，其中考研独有
+  959 词单独存于 `ky-words.json`。
 - 其中 4164 词（四级 3413、六级新增 751）与 word-atlas 词条匹配，
   复用其释义、例句、搭配、词族、提示，插画与英美录音在构建时下载并打包进应用，离线可用；
   未匹配的词条使用 CET 词表的释义、英式音标与例句，发音走系统合成。
@@ -89,13 +95,17 @@ IPA 未签名，安装需要自签工具（如 AltStore、SideStore 等）。
   按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用，
   署名 **Word Atlas contributors（词光）**。插画与录音通过该仓库的
   构建时由 `scripts/fetch_media.py` 下载打包进应用（仓库本身不含二进制
-  素材）；例句朗读仍在线加载。本地构建前先跑一遍该脚本。
+  素材）；插画、英美发音与例句朗读全部内置，零在线媒体。本地构建前先跑一遍该脚本。
 - 四六级词表数据：来自
   [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)，
   按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
   使用：**非商业**、相同方式共享。内置的 `cet-words.json` 是两份数据的
-  合并衍生文件，分发时请同时遵守上述两份许可并保留署名，详见
-  [NOTICE.md](NOTICE.md)。
+  合并衍生文件。
+- 考研词表数据：来自
+  [exam-data/NETEMVocabulary](https://github.com/exam-data/NETEMVocabulary)，
+  按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+  使用：**非商业**、相同方式共享。分发时请同时遵守各份许可并保留
+  署名，详见 [NOTICE.md](NOTICE.md)。
 
 释义与例句未经逐条人工审校，可能存在错误。本应用不是官方词表，
 与四六级考试主办方无关，不承诺提分。
@@ -106,3 +116,5 @@ IPA 未签名，安装需要自签工具（如 AltStore、SideStore 等）。
   学习方式、词条数据、插画与录音。
 - [CETVocabulary](https://github.com/exam-data/CETVocabulary) ——
   四六级大纲词表与词频数据。
+- [NETEMVocabulary](https://github.com/exam-data/NETEMVocabulary) ——
+  考研大纲词表与真题核心词数据。

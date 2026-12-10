@@ -315,6 +315,57 @@ enum ActiveSessionStore {
     }
 }
 
+// MARK: - Word-family union-find
+
+/// Union-find over headwords linked by the fam (词族) data: two words
+/// are family iff they share a root. Replaces the old approximations
+/// (first fam member as key / fam-set intersection), which missed
+/// transitive links (A-B, B-C but A not listing C).
+struct WordFamilyUnionFind: Sendable {
+    private var parent: [String: String] = [:]
+
+    init(words: [Word]) {
+        for word in words {
+            let head = word.headword.lowercased()
+            if parent[head] == nil { parent[head] = head }
+            for item in word.fam {
+                guard let name = item.split(separator: " ").first else { continue }
+                union(head, name.lowercased())
+            }
+        }
+    }
+
+    private mutating func find(_ x: String) -> String {
+        var root = x
+        while let next = parent[root], next != root { root = next }
+        var node = x
+        while let next = parent[node], next != root {
+            parent[node] = root
+            node = next
+        }
+        return root
+    }
+
+    private mutating func union(_ a: String, _ b: String) {
+        if parent[a] == nil { parent[a] = a }
+        if parent[b] == nil { parent[b] = b }
+        let ra = find(a), rb = find(b)
+        if ra != rb { parent[rb] = ra }
+    }
+
+    /// Root headword for a word (itself when it has no family links).
+    /// Non-mutating walk; depth is tiny after build-time unions.
+    func root(forHeadword headword: String) -> String {
+        var node = headword.lowercased()
+        while let next = parent[node], next != node { node = next }
+        return node
+    }
+
+    func isFamily(_ a: String, _ b: String) -> Bool {
+        root(forHeadword: a) == root(forHeadword: b)
+    }
+}
+
 // MARK: - Layered distractor generator
 
 struct DistractorEntry: Sendable {
@@ -323,8 +374,8 @@ struct DistractorEntry: Sendable {
     let chars: [Character]
     let primaryPOS: String
     let freqBand: Int
-    /// Own headword + family member headwords (lowercased).
-    let familyMembers: Set<String>
+    /// Union-find root of this word's family.
+    let familyRoot: String
     let briefMeaning: String
     let meaningTokens: Set<String>
 }
@@ -344,19 +395,15 @@ struct DistractorIndex: Sendable {
     private let byId: [String: DistractorEntry]
 
     init(words: [Word]) {
+        let families = WordFamilyUnionFind(words: words)
         let entries = words.map { word -> DistractorEntry in
-            var family: Set<String> = [word.headword.lowercased()]
-            for item in word.fam {
-                if let name = item.split(separator: " ").first {
-                    family.insert(name.lowercased())
-                }
-            }
-            return DistractorEntry(
+            DistractorEntry(
                 id: word.id, headword: word.headword.lowercased(),
                 chars: Array(word.headword.lowercased()),
                 primaryPOS: word.primaryPOS,
                 freqBand: Self.frequencyBand(for: word.freq),
-                familyMembers: family, briefMeaning: word.primaryZH,
+                familyRoot: families.root(forHeadword: word.headword),
+                briefMeaning: word.primaryZH,
                 meaningTokens: Self.meaningTokens(word.primaryZH))
         }
         all = entries
@@ -398,7 +445,7 @@ struct DistractorIndex: Sendable {
         func valid(_ c: DistractorEntry) -> Bool {
             guard !pickedIds.contains(c.id), !c.briefMeaning.isEmpty,
                   !pickedMeanings.contains(c.briefMeaning) else { return false }
-            if !target.familyMembers.isDisjoint(with: c.familyMembers) { return false }
+            if c.familyRoot == target.familyRoot { return false }
             return !Self.meaningOverlap(target.meaningTokens, c.meaningTokens)
         }
         func take(_ c: DistractorEntry) {

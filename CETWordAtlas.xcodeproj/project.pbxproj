@@ -30,6 +30,10 @@
 		AA1000000000000000000001 /* CETWordAtlasWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000002 /* CETWordAtlasWidget.swift */; };
 		AA1000000000000000000003 /* cet-words.json in Resources */ = {isa = PBXBuildFile; fileRef = 580B9EF43D41E649A3BA5491 /* cet-words.json */; };
 		AA1000000000000000000004 /* CETWordAtlasWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000005 /* CETWordAtlasWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DD1000000000000000000001 /* LogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1000000000000000000002 /* LogicTests.swift */; };
+		DD1000000000000000000003 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67DD7666F620B6BA6684C585 /* Models.swift */; };
+		DD1000000000000000000004 /* FSRS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD6C3320E703A8D147DCB4E /* FSRS.swift */; };
+		DD1000000000000000000005 /* Algorithms.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1000000000000000000002 /* Algorithms.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -57,6 +61,8 @@
 		AA1000000000000000000002 /* CETWordAtlasWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CETWordAtlasWidget.swift; sourceTree = "<group>"; };
 		AA1000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA1000000000000000000005 /* CETWordAtlasWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CETWordAtlasWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD1000000000000000000002 /* LogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogicTests.swift; sourceTree = "<group>"; };
+		DD1000000000000000000006 /* CETWordAtlasTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CETWordAtlasTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -78,6 +84,8 @@
 		); runOnlyForDeploymentPostprocessing = 0; };
 		AA1000000000000000000008 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
 		); runOnlyForDeploymentPostprocessing = 0; };
+		DD1000000000000000000007 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+		); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -86,6 +94,7 @@
 			children = (
 				82CF2A43A7100F086D7FCFDD /* CETWordAtlas */,
 				AA1000000000000000000009 /* CETWordAtlasWidget */,
+				DD1000000000000000000008 /* CETWordAtlasTests */,
 				547D009064F7C3F13BEF3460 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -130,6 +139,7 @@
 			children = (
 				FE930DE1182D979D65C54991 /* CETWordAtlas.app */,
 				AA1000000000000000000005 /* CETWordAtlasWidget.appex */,
+				DD1000000000000000000006 /* CETWordAtlasTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -141,6 +151,14 @@
 				AA1000000000000000000006 /* Info.plist */,
 			);
 			path = CETWordAtlasWidget;
+			sourceTree = "<group>";
+		};
+		DD1000000000000000000008 /* CETWordAtlasTests */ = {
+			isa = PBXGroup;
+			children = (
+				DD1000000000000000000002 /* LogicTests.swift */,
+			);
+			path = CETWordAtlasTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -182,6 +200,23 @@
 			productReference = AA1000000000000000000005 /* CETWordAtlasWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		DD1000000000000000000009 /* CETWordAtlasTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD1000000000000000000010 /* Build configuration list for PBXNativeTarget "CETWordAtlasTests" */;
+			buildPhases = (
+				DD1000000000000000000011 /* Sources */,
+				DD1000000000000000000007 /* Frameworks */,
+				DD1000000000000000000012 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CETWordAtlasTests;
+			productName = CETWordAtlasTests;
+			productReference = DD1000000000000000000006 /* CETWordAtlasTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -213,6 +248,7 @@
 			targets = (
 				42AEFBAE01D2DFD981F7DA7D /* CETWordAtlas */,
 				AA1000000000000000000011 /* CETWordAtlasWidget */,
+				DD1000000000000000000009 /* CETWordAtlasTests */,
 			);
 		};
 /* End PBXProject section */
@@ -235,6 +271,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA1000000000000000000003 /* cet-words.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD1000000000000000000012 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -268,6 +311,17 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA1000000000000000000001 /* CETWordAtlasWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD1000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD1000000000000000000001 /* LogicTests.swift in Sources */,
+				DD1000000000000000000003 /* Models.swift in Sources */,
+				DD1000000000000000000004 /* FSRS.swift in Sources */,
+				DD1000000000000000000005 /* Algorithms.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -342,7 +396,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlas/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "上岸计划";
@@ -355,7 +409,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.15.3;
+				MARKETING_VERSION = 1.16.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -371,7 +425,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlas/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "上岸计划";
@@ -384,7 +438,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.15.3;
+				MARKETING_VERSION = 1.16.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -399,7 +453,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlasWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -408,7 +462,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.15.3;
+				MARKETING_VERSION = 1.16.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -422,7 +476,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlasWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -431,10 +485,48 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.15.3;
+				MARKETING_VERSION = 1.16.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		DD1000000000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		DD1000000000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -467,6 +559,15 @@
 			buildConfigurations = (
 				AA1000000000000000000016 /* Debug */,
 				AA1000000000000000000017 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DD1000000000000000000010 /* Build configuration list for PBXNativeTarget "CETWordAtlasTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD1000000000000000000013 /* Debug */,
+				DD1000000000000000000014 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

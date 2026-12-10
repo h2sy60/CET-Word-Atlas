@@ -5,10 +5,19 @@ import Foundation
 /// AVSpeechSynthesizer as the offline/no-recording fallback.
 @MainActor
 final class SpeechService: ObservableObject {
+    static let shared = SpeechService()
     private var player: AVPlayer?
     private let synthesizer = AVSpeechSynthesizer()
 
+    /// Stop any one-shot pronunciation (used before 随身听 starts).
+    func stop() {
+        player?.pause()
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+
     func play(word: Word, accent: Accent) {
+        // One-shot pronunciation pauses 随身听 instead of overlapping it.
+        ListeningPlayer.shared.pause()
         if let url = word.audioURL(accent: accent) {
             playRemote(url)
         } else {
@@ -17,6 +26,7 @@ final class SpeechService: ObservableObject {
     }
 
     func playExample(word: Word, accent: Accent) {
+        ListeningPlayer.shared.pause()
         if let url = word.exampleAudioURL {
             playRemote(url)
         } else if let first = word.examples.first?.first {
@@ -25,6 +35,7 @@ final class SpeechService: ObservableObject {
     }
 
     func speak(_ text: String, accent: Accent) {
+        ListeningPlayer.shared.pause()
         player?.pause()
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)

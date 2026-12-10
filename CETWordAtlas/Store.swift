@@ -9,6 +9,8 @@ final class Store: ObservableObject {
 
     private let wordsByID: [String: Word]
     private var distractorCache: [Int: DistractorIndex] = [:]
+    /// Lazily built once over the full word list (all books).
+    private var familyUnionFind: WordFamilyUnionFind?
     private let wordsByHeadword: [String: Word]
 
     init() {
@@ -64,13 +66,42 @@ final class Store: ObservableObject {
             ?? [ChoiceOption(meaning: word.primaryZH, pos: word.primaryPOS)]
     }
 
+    /// Headword options for cloze review: target + same-POS distractors,
+    /// excluding same-family words (union-find root) and duplicates.
+    func headwordOptions(for word: Word, count: Int = 3) -> [String] {
+        if familyUnionFind == nil {
+            familyUnionFind = WordFamilyUnionFind(words: words)
+        }
+        let root = familyUnionFind?.root(forHeadword: word.headword)
+        var picked: [String] = []
+        var seen: Set<String> = [word.headword.lowercased()]
+        let pool = bookWords(book).filter {
+            $0.primaryPOS == word.primaryPOS && !$0.headword.isEmpty
+        }
+        var attempts = 0
+        while picked.count < count, attempts < min(pool.count * 2, 120) {
+            attempts += 1
+            guard let c = pool.randomElement() else { break }
+            let head = c.headword.lowercased()
+            guard !seen.contains(head),
+                  familyUnionFind?.root(forHeadword: c.headword) != root
+            else { continue }
+            seen.insert(head)
+            picked.append(c.headword)
+        }
+        return (picked + [word.headword]).shuffled()
+    }
+
     func word(headword: String) -> Word? {
         wordsByHeadword[headword.lowercased()]
     }
 
     /// Deterministic word of the day (with illustration when possible).
     func dailyWord(book: Book, now: Date = Date()) -> Word? {
-        let pool = bookWords(book).filter { $0.media != nil }
+        let pool = bookWords(book).filter {
+            $0.media != nil
+                && !DailyWordBlocklist.headwords.contains($0.headword.lowercased())
+        }
         guard !pool.isEmpty else { return bookWords(book).first }
         let day = Calendar.current.ordinality(of: .day, in: .year, for: now) ?? 1
         let year = Calendar.current.component(.year, from: now)
@@ -156,15 +187,18 @@ final class Store: ObservableObject {
                   let card = progress.cards[word.id] else { return false }
             return card.due <= now
         }
-        // Family key = first family-member headword (sibling burying).
+        // Family key = union-find root (transitive sibling burying).
+        if familyUnionFind == nil {
+            familyUnionFind = WordFamilyUnionFind(words: words)
+        }
+        let families = familyUnionFind
         let cards = due.map { word -> DueReviewCard in
             let card = progress.cards[word.id]!
-            let family = word.fam.first?
-                .split(separator: " ").first.map { $0.lowercased() }
             return DueReviewCard(
                 wordId: word.id, dueDate: card.due,
                 lastReviewDate: card.lastReview ?? card.firstSeen,
-                stability: card.stability, familyKey: family)
+                stability: card.stability,
+                familyKey: families?.root(forHeadword: word.headword))
         }
         let ordered = FSRSOptimizer.buildReviewQueue(
             dueCards: cards, normalDailyQuota: max(1, settings.dailyNew), now: now)

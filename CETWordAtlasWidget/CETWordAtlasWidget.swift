@@ -13,13 +13,26 @@ struct WidgetWord: Decodable {
     }
 }
 
+/// Mirror of DailyWordBlocklist in the app (Models.swift): grim
+/// illustrations never become the daily word. Keep both sets and the
+/// pool formula identical so widget and home show the same word.
+private let dailyWordBlocklist: Set<String> = [
+    "orphan", "tomb", "grave", "death", "dead", "funeral",
+    "cemetery", "corpse", "kill", "murder", "suicide", "widow",
+    "bury", "die", "slaughter", "massacre", "ghost", "devil",
+    "hell",
+]
+
 private func dailyWord(for date: Date) -> WidgetWord? {
     guard let url = Bundle.main.url(
         forResource: "cet-words", withExtension: "json"),
         let data = try? Data(contentsOf: url),
         let words = try? JSONDecoder().decode([WidgetWord].self, from: data)
     else { return nil }
-    let pool = words.filter { $0.lv == 4 && $0.media != nil }
+    let pool = words.filter {
+        $0.lv == 4 && $0.media != nil
+            && !dailyWordBlocklist.contains($0.w.lowercased())
+    }
     guard !pool.isEmpty else { return words.first }
     let day = Calendar.current.ordinality(of: .day, in: .year, for: date) ?? 1
     let year = Calendar.current.component(.year, from: date)

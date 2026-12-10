@@ -54,6 +54,11 @@ struct StudyView: View {
     @State private var blindRevealed = false
     @State private var engine: LearnSessionEngine?
     @State private var optionsWordId: String?
+    // Cloze review state (sentence with headword blanked + word options).
+    @State private var clozeSentence: String?
+    @State private var clozeZH: String = ""
+    @State private var clozeOptions: [String] = []
+    @State private var clozePicked: String?
     @State private var lastElapsed: TimeInterval = 999
     @State private var skippedHintIds: Set<String> = []
     /// Frozen snapshot for the detail page: the fading-out detail view
@@ -62,6 +67,8 @@ struct StudyView: View {
     @State private var progressHighWater: Double = 0
     @State private var sessionWrongIds: Set<String> = []
     @State private var expandedSummaryId: String?
+    @State private var summaryShowPhonetic = false
+    @State private var summaryPhoneticIds: Set<String> = []
     @Environment(\.scenePhase) private var scenePhase
 
     // Group spelling test state
@@ -279,6 +286,9 @@ struct StudyView: View {
         pausedTotal = 0
         lastAnswerFast = false
         optionsWordId = nil
+        clozeSentence = nil
+        clozeOptions = []
+        clozePicked = nil
         skippedHintIds = []
         blindRevealed = false
         detailWord = nil
@@ -468,10 +478,18 @@ struct StudyView: View {
         if store.card(for: word) != nil {
             // Stable per word across launches (String.hashValue is
             // seeded per process, so it would flip question types).
-            if word.id.unicodeScalars.reduce(0, { $0 + Int($1.value) }) % 2 == 0 {
-                learnFront(word: word)
-            } else {
-                reviewFront(word: word)
+            // Review mix: choose-meaning / self-rate / listen-choose /
+            // cloze, evenly by id hash.
+            switch word.id.unicodeScalars.reduce(0, { $0 + Int($1.value) }) % 4 {
+            case 0: learnFront(word: word)
+            case 1: reviewFront(word: word)
+            case 2: listenChoiceFront(word: word)
+            default:
+                if clozeSentence(for: word) != nil {
+                    clozeFront(word: word)
+                } else {
+                    learnFront(word: word)
+                }
             }
         } else if mode == .learn, let progress = engine?.currentProgress {
             if progress.stage == .choice {
@@ -657,6 +675,28 @@ struct StudyView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 24)
+            optionsList(word: word)
+            bottomAction(word: word)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: word.id) {
+            // Bound to word id: 标熟/放弃 switching the word without an
+            // onAppear cycle still regenerates options.
+            if optionsWordId != word.id {
+                makeOptions(word: word)
+                optionsWordId = word.id
+                questionShownAt = Date()
+                pausedTotal = 0
+                pausedAt = nil
+            }
+        }
+        .onAppear {
+            speech.play(word: word, accent: store.settings.accent)
+        }
+    }
+
+    /// Shared meaning-option cards (choice / listen-choice review).
+    private func optionsList(word: Word) -> some View {
             VStack(spacing: 10) {
                 ForEach(options, id: \.meaning) { option in
                     Button {
@@ -687,12 +727,34 @@ struct StudyView: View {
                     .disabled(pickedOption != nil)
                 }
             }
+    }
+
+    /// Listen-choose review: audio first, spelling hidden until answered.
+    private func listenChoiceFront(word: Word) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(word.headword)
+                .font(.system(size: 48, weight: .bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .blur(radius: pickedOption == nil && !blindRevealed ? 14 : 0)
+                .onTapGesture { blindRevealed = true }
+            Button {
+                speech.play(word: word, accent: store.settings.accent)
+            } label: {
+                Label("听发音选义（点按重播）", systemImage: "speaker.wave.3.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(.white.opacity(0.55)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 24)
+            optionsList(word: word)
             bottomAction(word: word)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: word.id) {
-            // Bound to word id: 标熟/放弃 switching the word without an
-            // onAppear cycle still regenerates options.
             if optionsWordId != word.id {
                 makeOptions(word: word)
                 optionsWordId = word.id
@@ -704,6 +766,136 @@ struct StudyView: View {
         .onAppear {
             speech.play(word: word, accent: store.settings.accent)
         }
+    }
+
+    /// Cloze review: example sentence with the headword blanked,
+    /// choose the missing word. Same grading as other review types.
+    private func clozeFront(word: Word) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("例句填空")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(clozeSentence ?? "")
+                .font(.title3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 16)
+                    .fill(.white.opacity(0.5)))
+            if !clozeZH.isEmpty {
+                Text(clozeZH)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 24)
+            VStack(spacing: 10) {
+                ForEach(clozeOptions, id: \.self) { option in
+                    Button {
+                        pickCloze(option, word: word)
+                    } label: {
+                        Text(option)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .background(RoundedRectangle(cornerRadius: 16)
+                                .fill(clozeBackground(option, word: word)))
+                            .contentShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(clozePicked != nil)
+                }
+            }
+            clozeBottomAction(word: word)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: word.id) {
+            if optionsWordId != word.id {
+                let cloze = clozeSentence(for: word)
+                clozeSentence = cloze?.text
+                clozeZH = cloze?.zh ?? ""
+                clozeOptions = store.headwordOptions(for: word)
+                clozePicked = nil
+                optionsWordId = word.id
+                questionShownAt = Date()
+                pausedTotal = 0
+                pausedAt = nil
+            }
+        }
+    }
+
+    private func clozeBackground(_ option: String, word: Word) -> Color {
+        guard let clozePicked else { return .white.opacity(0.55) }
+        if option == word.headword { return .green.opacity(0.45) }
+        if option == clozePicked { return .red.opacity(0.35) }
+        return .white.opacity(0.35)
+    }
+
+    private func clozeBottomAction(word: Word) -> some View {
+        VStack(spacing: 6) {
+            Button {
+                if clozePicked == nil {
+                    lastCorrect = false
+                    sessionWrongIds.insert(word.id)
+                    pendingGrade = .again
+                    store.recordPractice(correct: false, word: word)
+                }
+                showDetail(word)
+            } label: {
+                Text(clozePicked == nil ? "看答案" : "继续")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.plain)
+            Capsule()
+                .fill(clozePicked == nil ? Color.red : Color.teal)
+                .frame(width: 28, height: 5)
+        }
+        .padding(.top, 8)
+    }
+
+    private func pickCloze(_ option: String, word: Word) {
+        guard clozePicked == nil else { return }
+        clozePicked = option
+        let correct = option == word.headword
+        if !correct { sessionWrongIds.insert(word.id) }
+        lastCorrect = correct
+        pendingGrade = correct ? .good : .again
+        lastElapsed = elapsedNow()
+        lastAnswerFast = lastElapsed <= 2.5
+        store.recordPractice(correct: correct, word: word)
+        if correct { correctFeedback += 1 } else { wrongFeedback += 1 }
+        if correct {
+            let pickedID = word.id
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                if currentWord?.id == pickedID, stage == .front {
+                    showDetail(word)
+                }
+            }
+        }
+    }
+
+    /// Example sentence with the headword blanked (same rule as 练习).
+    private func clozeSentence(for word: Word) -> (text: String, zh: String)? {
+        let pattern = "\\b" + NSRegularExpression.escapedPattern(
+            for: word.headword) + "\\b"
+        guard let regex = try? NSRegularExpression(
+            pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let examples = word.examples
+            .filter { !($0.first ?? "").isEmpty }
+            .sorted { ($0.first?.count ?? 0) > ($1.first?.count ?? 0) }
+        for example in examples {
+            let sentence = example[0]
+            let range = NSRange(sentence.startIndex..., in: sentence)
+            if regex.firstMatch(in: sentence, range: range) != nil {
+                return (regex.stringByReplacingMatches(
+                    in: sentence, range: range, withTemplate: "＿＿＿＿"),
+                    example.count > 1 ? example[1] : "")
+            }
+        }
+        return nil
     }
 
     private func optionBackground(_ option: String, word: Word) -> Color {
@@ -853,6 +1045,9 @@ struct StudyView: View {
             options = []
             pickedOption = nil
             optionsWordId = nil
+            clozeSentence = nil
+            clozeOptions = []
+            clozePicked = nil
             detailWord = nil
             if mode != .learn { index += 1 }
             if (groupFull || queueDone), !summaryWords.isEmpty {
@@ -979,11 +1174,26 @@ struct StudyView: View {
     /// expand to phonetic + meaning + favorite, fixed bottom bar.
     private var groupDoneView: some View {
         VStack(spacing: 0) {
-            Text("小结")
-                .font(.title3.bold())
-                .frame(maxWidth: .infinity)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
+            ZStack {
+                Text("小结")
+                    .font(.title3.bold())
+                HStack {
+                    Spacer()
+                    Button {
+                        summaryShowPhonetic.toggle()
+                    } label: {
+                        Image(systemName: summaryShowPhonetic
+                            ? "eye.fill" : "eye.slash")
+                            .foregroundStyle(.secondary)
+                            .padding(8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(summaryWords) { word in
@@ -1043,12 +1253,14 @@ struct StudyView: View {
             }
             if expanded {
                 HStack(spacing: 10) {
-                    if !word.uk.isEmpty {
+                    if !word.uk.isEmpty,
+                       summaryShowPhonetic || summaryPhoneticIds.contains(word.id) {
                         Text(word.uk.split(separator: ";").first.map(String.init) ?? word.uk)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     Button {
+                        summaryPhoneticIds.insert(word.id)
                         speech.play(word: word, accent: store.settings.accent)
                     } label: {
                         Image(systemName: "speaker.wave.2.fill")

@@ -51,6 +51,18 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
         media = try c.decodeIfPresent(String.self, forKey: .media)
     }
 
+    /// Memberwise init for unit tests / previews (JSON uses Decodable).
+    init(id: String, w: String, lv: Int = 4, uk: String = "", us: String = "",
+         senses: [[String]] = [], examples: [[String]] = [],
+         col: [String] = [], fam: [String] = [], tip: String = "",
+         cefr: String = "", cat: String = "", freq: Int = 0,
+         ky: Int? = nil, kyc: Int? = nil, media: String? = nil) {
+        self.id = id; self.w = w; self.lv = lv; self.uk = uk; self.us = us
+        self.senses = senses; self.examples = examples; self.col = col
+        self.fam = fam; self.tip = tip; self.cefr = cefr; self.cat = cat
+        self.freq = freq; self.ky = ky; self.kyc = kyc; self.media = media
+    }
+
     var headword: String { w }
     var isCET6Addition: Bool { lv == 6 }
     var primaryPOS: String { senses.first?.first ?? "" }
@@ -260,4 +272,17 @@ struct ProgressData: Codable, Sendable {
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
             ?? Date(timeIntervalSince1970: 0)
     }
+}
+
+/// Words whose illustrations are too grim for the home wallpaper /
+/// daily word (tombstone, funeral, death imagery). Filtered out of
+/// the daily-word pool in BOTH the app and the widget — keep the
+/// widget's copy of this set in sync, or the two daily words diverge.
+enum DailyWordBlocklist {
+    static let headwords: Set<String> = [
+        "orphan", "tomb", "grave", "death", "dead", "funeral",
+        "cemetery", "corpse", "kill", "murder", "suicide", "widow",
+        "bury", "die", "slaughter", "massacre", "ghost", "devil",
+        "hell",
+    ]
 }

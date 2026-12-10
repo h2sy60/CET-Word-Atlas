@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import Observation
 import SwiftUI
 
 /// Delegate proxy: AVFoundation callbacks arrive off the main actor.
@@ -34,15 +35,23 @@ enum ListenMode: String, CaseIterable {
     }
 }
 
-/// 随身听 player with lock-screen controls and background audio.
+/// 随身听 global player: a singleton hung on the app root, so leaving
+/// the 随身听 page keeps playback (and lock-screen controls) alive.
+/// The page is only a UI binding over this shared state.
 @MainActor
-final class ListenPlayer: ObservableObject {
-    @Published private(set) var queue: [Word] = []
-    @Published private(set) var index = 0
-    @Published private(set) var isPlaying = false
-    @Published private(set) var isFinished = false
-    @Published var repeatAll = false
-    @Published var mode: ListenMode = .advanced
+@Observable
+final class ListeningPlayer {
+    static let shared = ListeningPlayer()
+
+    private(set) var queue: [Word] = []
+    private(set) var index = 0
+    private(set) var isPlaying = false
+    private(set) var isFinished = false
+    /// Source the current queue was loaded from; re-entering the page
+    /// with the same source must not restart playback.
+    private(set) var source: WordSource?
+    var repeatAll = false
+    var mode: ListenMode = .advanced
 
     private enum Step { case pronunciation, meaning, example }
     private var step: Step = .pronunciation
@@ -56,7 +65,7 @@ final class ListenPlayer: ObservableObject {
         queue.indices.contains(index) ? queue[index] : nil
     }
 
-    init() {
+    private init() {
         synthesizer.delegate = delegate
         delegate.onFinish = { [weak self] in
             Task { @MainActor in self?.stepFinished() }
@@ -84,9 +93,10 @@ final class ListenPlayer: ObservableObject {
         }
     }
 
-    func load(queue: [Word], accent: Accent) {
+    func load(queue: [Word], accent: Accent, source: WordSource) {
         stopOutputs()
         self.queue = queue
+        self.source = source
         self.accent = accent
         index = 0
         step = .pronunciation
@@ -99,6 +109,8 @@ final class ListenPlayer: ObservableObject {
 
     func play() {
         guard current != nil else { return }
+        // Never overlap the one-shot pronunciation player.
+        SpeechService.shared.stop()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         if isFinished {
@@ -246,7 +258,7 @@ final class ListenPlayer: ObservableObject {
 
 struct ListenView: View {
     @EnvironmentObject private var store: Store
-    @StateObject private var player = ListenPlayer()
+    @Environment(ListeningPlayer.self) private var player
     @State private var source: WordSource = .today
 
     init(source: WordSource = .today) {
@@ -254,6 +266,7 @@ struct ListenView: View {
     }
 
     var body: some View {
+        @Bindable var player = player
         ScrollView {
             VStack(spacing: 18) {
                 Picker("播放范围", selection: $source) {
@@ -333,11 +346,12 @@ struct ListenView: View {
         .appBackground()
         .navigationTitle("随身听")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .onAppear { if player.queue.isEmpty { reload() } }
+        .onAppear { if player.source != source { reload() } }
     }
 
     private func reload() {
         player.load(
-            queue: store.words(for: source), accent: store.settings.accent)
+            queue: store.words(for: source), accent: store.settings.accent,
+            source: source)
     }
 }
