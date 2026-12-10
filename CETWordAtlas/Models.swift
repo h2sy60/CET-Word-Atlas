@@ -19,13 +19,36 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
     let cefr: String
     let cat: String
     let freq: Int
+    /// 1 = in the 考研 book / 考研 core book, else absent.
+    let ky: Int?
+    let kyc: Int?
     /// word-atlas media id, when this word has illustration/audio upstream.
     let media: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, w, lv, uk, us, col, fam, tip, cefr, cat, freq, media
+        case id, w, lv, uk, us, col, fam, tip, cefr, cat, freq, ky, kyc, media
         case senses = "s"
         case examples = "ex"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        w = try c.decode(String.self, forKey: .w)
+        lv = try c.decode(Int.self, forKey: .lv)
+        uk = try c.decodeIfPresent(String.self, forKey: .uk) ?? ""
+        us = try c.decodeIfPresent(String.self, forKey: .us) ?? ""
+        senses = try c.decodeIfPresent([[String]].self, forKey: .senses) ?? []
+        examples = try c.decodeIfPresent([[String]].self, forKey: .examples) ?? []
+        col = try c.decodeIfPresent([String].self, forKey: .col) ?? []
+        fam = try c.decodeIfPresent([String].self, forKey: .fam) ?? []
+        tip = try c.decodeIfPresent(String.self, forKey: .tip) ?? ""
+        cefr = try c.decodeIfPresent(String.self, forKey: .cefr) ?? ""
+        cat = try c.decodeIfPresent(String.self, forKey: .cat) ?? ""
+        freq = try c.decodeIfPresent(Int.self, forKey: .freq) ?? 0
+        ky = try c.decodeIfPresent(Int.self, forKey: .ky)
+        kyc = try c.decodeIfPresent(Int.self, forKey: .kyc)
+        media = try c.decodeIfPresent(String.self, forKey: .media)
     }
 
     var headword: String { w }
@@ -44,12 +67,8 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
         return nil
     }
 
-    private static let mediaBase =
-        "https://raw.githubusercontent.com/designfuchen/word-atlas/main/public/atlas"
-
-    /// Illustration and UK/US audio are bundled in Media/ at build time
-    /// (scripts/fetch_media.py); fall back to the upstream URL when a
-    /// build was made without fetching media first.
+    /// All media (illustration, UK/US and example audio) is bundled in
+    /// Media/ at build time (scripts/fetch_media.py). No online media.
     private func bundledURL(_ subdir: String, _ ext: String) -> URL? {
         guard let media else { return nil }
         return Bundle.main.url(
@@ -57,32 +76,28 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
             subdirectory: "Media/\(subdir)")
     }
 
-    var imageURL: URL? {
-        bundledURL("img", "webp")
-            ?? media.map { URL(string: "\(Self.mediaBase)/img/\($0).webp")! }
-    }
+    var imageURL: URL? { bundledURL("img", "webp") }
     var thumbURL: URL? { imageURL }
     func audioURL(accent: Accent) -> URL? {
         bundledURL(accent.rawValue, "mp3")
-            ?? media.map {
-                URL(string: "\(Self.mediaBase)/audio/\(accent.rawValue)/\($0).mp3")!
-            }
     }
-    var exampleAudioURL: URL? {
-        media.map { URL(string: "\(Self.mediaBase)/audio/ex/\($0).mp3")! }
-    }
+    var exampleAudioURL: URL? { bundledURL("ex", "mp3") }
 }
 
 enum Book: Int, CaseIterable, Codable, Sendable {
     case cet4Core = 40
     case cet4 = 4
     case cet6 = 6
+    case kaoyanCore = 70
+    case kaoyan = 7
 
     var title: String {
         switch self {
         case .cet4Core: return "四级核心"
         case .cet4: return "四级"
         case .cet6: return "六级"
+        case .kaoyanCore: return "考研核心"
+        case .kaoyan: return "考研"
         }
     }
 
@@ -91,6 +106,8 @@ enum Book: Int, CaseIterable, Codable, Sendable {
         case .cet4Core: return "四级高频核心词，先攻这一本"
         case .cet4: return "四级大纲全部词汇"
         case .cet6: return "含四级词汇，冲六级用"
+        case .kaoyanCore: return "考研真题核心词汇"
+        case .kaoyan: return "考研大纲完整词汇"
         }
     }
 
@@ -98,9 +115,11 @@ enum Book: Int, CaseIterable, Codable, Sendable {
     /// Core = top 2000 CET-4 words by frequency (cutoff freq >= 44).
     func contains(_ word: Word) -> Bool {
         switch self {
-        case .cet6: return true
+        case .cet6: return word.lv == 4 || word.lv == 6
         case .cet4: return word.lv == 4
         case .cet4Core: return word.lv == 4 && word.freq >= 44
+        case .kaoyan: return word.ky == 1
+        case .kaoyanCore: return word.kyc == 1
         }
     }
 }

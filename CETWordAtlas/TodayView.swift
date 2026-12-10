@@ -14,7 +14,6 @@ struct TodayView: View {
                     Spacer()
                     dailyCard
                     Spacer()
-                    bookPicker
                     learnReviewButtons
                     featureButtons
                 }
@@ -139,18 +138,6 @@ struct TodayView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .glassEffect(.regular, in: Capsule())
-    }
-
-    private var bookPicker: some View {
-        Picker("词书", selection: Binding(
-            get: { store.book },
-            set: { newBook in store.updateSettings { $0.book = newBook } }
-        )) {
-            ForEach(Book.allCases, id: \.self) { book in
-                Text("\(book.title) · \(store.bookWords(book).count) 词").tag(book)
-            }
-        }
-        .pickerStyle(.segmented)
     }
 
     private var featureButtons: some View {

@@ -90,6 +90,11 @@ struct ProfileView: View {
 
     private var menuCard: some View {
         VStack(spacing: 0) {
+            entryRow("词书切换", icon: "books.vertical.fill",
+                     value: store.book.title) {
+                subPage("词书切换") { bookCard }
+            }
+            Divider().opacity(0.4)
             entryRow("学习设置", icon: "slider.horizontal.3", value: "") {
                 subPage("学习设置") { settingsCard }
             }
@@ -113,6 +118,38 @@ struct ProfileView: View {
         }
         .padding(.horizontal, 16)
         .glassCard()
+    }
+
+    private var bookCard: some View {
+        VStack(spacing: 12) {
+            ForEach(Book.allCases, id: \.self) { book in
+                Button {
+                    store.updateSettings { $0.book = book }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(book.title)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text(book.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(store.bookWords(book).count) 词")
+                            .foregroundStyle(.orange)
+                        if store.book == book {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .padding(16)
+                    .glassCard()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func subPage<Content: View>(

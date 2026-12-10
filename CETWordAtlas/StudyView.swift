@@ -49,7 +49,10 @@ struct StudyView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ZStack {
+                blurredWallpaper
+                    .ignoresSafeArea()
+                Group {
                 if stage == .spelling {
                     spellingView
                 } else if let word = currentWord {
@@ -57,9 +60,9 @@ struct StudyView: View {
                 } else {
                     emptyView
                 }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { blurredWallpaper }
             .overlay(alignment: .topLeading) {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
@@ -457,6 +460,15 @@ struct StudyView: View {
         lastCorrect = correct
         pendingGrade = correct ? .good : .again
         store.recordPractice(correct: correct, word: word)
+        if correct {
+            let pickedID = word.id
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                if currentWord?.id == pickedID, stage == .front {
+                    stage = .detail
+                }
+            }
+        }
     }
 
     // MARK: - Grading + grouping

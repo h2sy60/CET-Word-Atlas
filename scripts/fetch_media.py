@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download illustration + UK/US pronunciation media into the app bundle.
+"""Download illustration + UK/US/example audio media into the app bundle.
 
 The repository stays text-only: media is fetched at build time (CI does
 this automatically) into CETWordAtlas/Resources/Media/, which Xcode
@@ -25,7 +25,7 @@ MEDIA_DIR = ROOT / "CETWordAtlas" / "Resources" / "Media"
 BASE = "https://raw.githubusercontent.com/designfuchen/word-atlas/main/public/atlas"
 # (remote subdir, local subdir, extension)
 KINDS = [("img", "img", "webp"), ("audio/uk", "uk", "mp3"),
-         ("audio/us", "us", "mp3")]
+         ("audio/us", "us", "mp3"), ("audio/ex", "ex", "mp3")]
 
 
 def download(task: tuple[str, Path]) -> str | None:
