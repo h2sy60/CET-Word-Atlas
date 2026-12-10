@@ -7,6 +7,7 @@ on:
       - 'CETWordAtlas/**'
       - 'CETWordAtlas.xcodeproj/**'
       - 'scripts/make_icon.py'
+      - 'scripts/fetch_media.py'
       - '.github/workflows/ios-unsigned-ipa.yml'
   workflow_dispatch:
 
@@ -31,6 +32,9 @@ jobs:
         run: |
           python3 scripts/make_icon.py
 
+      - name: Fetch bundled media (illustrations + UK/US audio)
+        run: python3 scripts/fetch_media.py
+
       - name: Build (unsigned)
         run: |
           xcodebuild -project CETWordAtlas.xcodeproj \
@@ -52,6 +56,12 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist"
           test -f "$APP/cet-words.json" || { echo "cet-words.json missing from app bundle"; exit 1; }
+          echo "bundled images: $(find "$APP/Media/img" -name '*.webp' | wc -l)"
+          echo "bundled UK audio: $(find "$APP/Media/uk" -name '*.mp3' | wc -l)"
+          echo "bundled US audio: $(find "$APP/Media/us" -name '*.mp3' | wc -l)"
+          test "$(find "$APP/Media/img" -name '*.webp' | wc -l)" -eq 4164
+          test "$(find "$APP/Media/uk" -name '*.mp3' | wc -l)" -eq 4164
+          test "$(find "$APP/Media/us" -name '*.mp3' | wc -l)" -eq 4164
 
       - name: Package unsigned IPA
         run: |
