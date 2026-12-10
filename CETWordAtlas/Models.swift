@@ -120,4 +120,24 @@ struct ProgressData: Codable, Sendable {
     var cards: [String: CardState] = [:]
     var daily: [String: DailyLog] = [:]
     var settings: Settings = Settings()
+    /// 生词本: word id -> when it was favorited.
+    var favorites: [String: Date] = [:]
+    /// Personal mnemonic notes by word id.
+    var notes: [String: String] = [:]
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case cards, daily, settings, favorites, notes
+    }
+
+    /// Tolerate progress files written before favorites/notes existed.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cards = try c.decodeIfPresent([String: CardState].self, forKey: .cards) ?? [:]
+        daily = try c.decodeIfPresent([String: DailyLog].self, forKey: .daily) ?? [:]
+        settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
+        favorites = try c.decodeIfPresent([String: Date].self, forKey: .favorites) ?? [:]
+        notes = try c.decodeIfPresent([String: String].self, forKey: .notes) ?? [:]
+    }
 }

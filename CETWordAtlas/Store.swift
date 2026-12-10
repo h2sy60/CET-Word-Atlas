@@ -149,10 +149,54 @@ final class Store: ObservableObject {
         save()
     }
 
+    /// Word groups for 随身听 / 快速刷词.
+    func words(for source: WordSource) -> [Word] {
+        switch source {
+        case .today: return todayQueue(book: book)
+        case .due: return dueWords(book: book)
+        case .favorites: return favoriteWords
+        case .learned:
+            return bookWords(book).filter { progress.cards[$0.id] != nil }
+        }
+    }
+
+    // MARK: - 生词本 + notes
+
+    var favoriteWords: [Word] {
+        progress.favorites
+            .sorted { $0.value > $1.value }
+            .compactMap { word(id: $0.key) }
+    }
+
+    func isFavorite(_ word: Word) -> Bool {
+        progress.favorites[word.id] != nil
+    }
+
+    func toggleFavorite(_ word: Word) {
+        if progress.favorites[word.id] != nil {
+            progress.favorites[word.id] = nil
+        } else {
+            progress.favorites[word.id] = Date()
+        }
+        save()
+    }
+
+    func note(for word: Word) -> String? { progress.notes[word.id] }
+
+    func setNote(_ note: String, for word: Word) {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        progress.notes[word.id] = trimmed.isEmpty ? nil : trimmed
+        save()
+    }
+
     func resetProgress() {
         let settings = progress.settings
+        let favorites = progress.favorites
+        let notes = progress.notes
         progress = ProgressData()
         progress.settings = settings
+        progress.favorites = favorites
+        progress.notes = notes
         save()
     }
 

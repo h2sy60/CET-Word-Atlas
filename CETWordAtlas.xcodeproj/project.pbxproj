@@ -19,6 +19,8 @@
 		EA429AB92EA5C96BBC9B4D19 /* PracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6110CE401CC6C2C04ACF25 /* PracticeView.swift */; };
 		C72CF39CBBA5A1ACD1414CA1 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB00C923B1733BCA6CC3200 /* LibraryView.swift */; };
 		F218CBBBDEDE01AA9AD6032A /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 788012F17177E08A243976C0 /* ProfileView.swift */; };
+		D1E2F3A4B5C60718293A4B5C /* ListenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D60718293A4B5C /* ListenView.swift */; };
+		D2E3F4A5B6C708192A3B4C5D /* ExtraViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F3A4B5C6D708192A3B4C5D /* ExtraViews.swift */; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 59DAA59D477A91E75E0468AF /* Assets.xcassets */; };
 		47CF06B22797969EA268E6FD /* cet-words.json in Resources */ = {isa = PBXBuildFile; fileRef = 580B9EF43D41E649A3BA5491 /* cet-words.json */; };
 		B1C2D3E4F5A60718293A4B5C /* Media in Resources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B5C /* Media */; };
@@ -37,6 +39,8 @@
 		7E6110CE401CC6C2C04ACF25 /* PracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeView.swift; sourceTree = "<group>"; };
 		8BB00C923B1733BCA6CC3200 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		788012F17177E08A243976C0 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		E1F2A3B4C5D60718293A4B5C /* ListenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenView.swift; sourceTree = "<group>"; };
+		E2F3A4B5C6D708192A3B4C5D /* ExtraViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraViews.swift; sourceTree = "<group>"; };
 		59DAA59D477A91E75E0468AF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		580B9EF43D41E649A3BA5491 /* cet-words.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = cet-words.json; sourceTree = "<group>"; };
 		C1D2E3F4A5B60718293A4B5C /* Media */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Media; sourceTree = "<group>"; };
@@ -72,6 +76,8 @@
 				7E6110CE401CC6C2C04ACF25 /* PracticeView.swift */,
 				8BB00C923B1733BCA6CC3200 /* LibraryView.swift */,
 				788012F17177E08A243976C0 /* ProfileView.swift */,
+				E1F2A3B4C5D60718293A4B5C /* ListenView.swift */,
+				E2F3A4B5C6D708192A3B4C5D /* ExtraViews.swift */,
 				59DAA59D477A91E75E0468AF /* Assets.xcassets */,
 				AAE953452CCD6DDD91445CEA /* Resources */,
 			);
@@ -179,6 +185,8 @@
 				EA429AB92EA5C96BBC9B4D19 /* PracticeView.swift in Sources */,
 				C72CF39CBBA5A1ACD1414CA1 /* LibraryView.swift in Sources */,
 				F218CBBBDEDE01AA9AD6032A /* ProfileView.swift in Sources */,
+				D1E2F3A4B5C60718293A4B5C /* ListenView.swift in Sources */,
+				D2E3F4A5B6C708192A3B4C5D /* ExtraViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

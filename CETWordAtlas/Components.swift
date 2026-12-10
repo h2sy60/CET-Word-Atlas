@@ -144,6 +144,8 @@ struct WordDetailView: View {
     @EnvironmentObject private var speech: SpeechService
     let word: Word
     var showsIllustration: Bool = true
+    @State private var noteText = ""
+    @State private var noteLoadedFor: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -161,7 +163,18 @@ struct WordDetailView: View {
                 }
                 Spacer()
             }
-            PronunciationRow(word: word)
+            HStack(spacing: 10) {
+                PronunciationRow(word: word)
+                Button {
+                    store.toggleFavorite(word)
+                } label: {
+                    Image(systemName: store.isFavorite(word)
+                        ? "star.fill" : "star")
+                        .foregroundStyle(.yellow)
+                }
+                .buttonStyle(.glass)
+                .accessibilityLabel(store.isFavorite(word) ? "移出生词本" : "加入生词本")
+            }
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(word.senses.enumerated()), id: \.offset) { _, sense in
@@ -222,12 +235,30 @@ struct WordDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassCard(cornerRadius: 16, tint: .yellow.opacity(0.18))
             }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("我的助记").font(.headline)
+                TextField("写一句自己的记忆钩子…", text: $noteText, axis: .vertical)
+                    .lineLimit(2...4)
+                    .padding(12)
+                    .glassCard(cornerRadius: 16)
+                    .onChange(of: noteText) { _, newValue in
+                        if noteLoadedFor == word.id {
+                            store.setNote(newValue, for: word)
+                        }
+                    }
+            }
             if !word.cat.isEmpty {
                 Text("分类：\(word.cat)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
+        .task(id: word.id) { loadNote() }
+    }
+
+    private func loadNote() {
+        noteText = store.note(for: word) ?? ""
+        noteLoadedFor = word.id
     }
 
     private func chipSection(title: String, items: [String]) -> some View {

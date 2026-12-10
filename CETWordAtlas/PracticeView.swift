@@ -5,9 +5,10 @@ struct PracticeView: View {
     @EnvironmentObject private var speech: SpeechService
 
     private enum Mode: String, CaseIterable {
-        case choice = "看义选词"
+        case choice = "看义"
+        case listening = "听音"
         case spelling = "拼写"
-        case listening = "听音选词"
+        case cloze = "例句填空"
     }
 
     @State private var mode: Mode = .choice
@@ -16,6 +17,8 @@ struct PracticeView: View {
     @State private var pickedID: String?
     @State private var spellingInput = ""
     @State private var spellingChecked: Bool?
+    @State private var clozeText = ""
+    @State private var clozeZH = ""
     @State private var sessionCorrect = 0
     @State private var sessionTotal = 0
 
@@ -61,7 +64,51 @@ struct PracticeView: View {
         return learned.count >= 8 ? learned : Array(bookWords.prefix(200))
     }
 
+    /// Example sentence with the headword blanked out, when one exists.
+    private func cloze(for word: Word) -> (text: String, zh: String)? {
+        let pattern = "\\b" + NSRegularExpression.escapedPattern(for: word.headword) + "\\b"
+        guard let regex = try? NSRegularExpression(
+            pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let examples = word.examples
+            .filter { !($0.first ?? "").isEmpty }
+            .sorted { ($0.first?.count ?? 0) > ($1.first?.count ?? 0) }
+        for example in examples {
+            let sentence = example[0]
+            let range = NSRange(sentence.startIndex..., in: sentence)
+            if regex.firstMatch(in: sentence, range: range) != nil {
+                let blanked = regex.stringByReplacingMatches(
+                    in: sentence, range: range, withTemplate: "＿＿＿＿")
+                return (blanked, example.count > 1 ? example[1] : "")
+            }
+        }
+        return nil
+    }
+
     private func nextQuestion() {
+        if mode == .cloze {
+            let candidates = pool.filter { cloze(for: $0) != nil }
+            let fallback = store.bookWords(store.book)
+                .prefix(600).filter { cloze(for: $0) != nil }
+            let source = candidates.count >= 4 ? candidates : Array(fallback)
+            guard source.count >= 4 else { return }
+            let target = source.randomElement()!
+            var distractors: [Word] = []
+            var seen: Set<String> = [target.id]
+            while distractors.count < 3 {
+                let candidate = source.randomElement()!
+                if seen.insert(candidate.id).inserted {
+                    distractors.append(candidate)
+                }
+            }
+            let blank = cloze(for: target)!
+            clozeText = blank.text
+            clozeZH = blank.zh
+            question = target
+            options = (distractors + [target]).shuffled()
+            pickedID = nil
+            spellingChecked = nil
+            return
+        }
         let candidates = pool
         guard candidates.count >= 4 else {
             question = candidates.first
@@ -108,6 +155,17 @@ struct PracticeView: View {
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.glassProminent)
+                optionButtons(word)
+            case .cloze:
+                Text(clozeText)
+                    .font(.title3)
+                    .multilineTextAlignment(.center)
+                if !clozeZH.isEmpty {
+                    Text(clozeZH)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
                 optionButtons(word)
             case .spelling:
                 Text(word.primaryZH)

@@ -13,6 +13,7 @@ struct TodayView: View {
                     progressCard
                     statsRow
                     startButtons
+                    featureButtons
                     heatmapCard
                 }
                 .padding(20)
@@ -138,6 +139,39 @@ struct TodayView: View {
             }
             .buttonStyle(.glass)
         }
+    }
+
+    private var featureButtons: some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                NavigationLink {
+                    ListenView()
+                } label: {
+                    featureLabel("随身听", icon: "headphones")
+                }
+                NavigationLink {
+                    QuickReviewView()
+                } label: {
+                    featureLabel("快速刷词", icon: "bolt.fill")
+                }
+                NavigationLink {
+                    FavoritesView()
+                } label: {
+                    featureLabel(
+                        "生词本 \(store.favoriteWords.count)", icon: "star.fill")
+                }
+            }
+        }
+    }
+
+    private func featureLabel(_ title: String, icon: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(.teal)
+            Text(title).font(.subheadline.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .glassCard(cornerRadius: 20)
     }
 
     private var heatmapCard: some View {
