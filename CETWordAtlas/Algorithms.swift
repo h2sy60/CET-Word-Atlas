@@ -459,8 +459,9 @@ struct DueReviewCard: Sendable {
 }
 
 enum FSRSOptimizer {
-    private static let factor = 19.0 / 81.0
-    private static let decay = -0.5
+    // FSRS-6 forgetting curve (w20 = 0.1542).
+    private static let decay = -0.1542
+    private static var factor: Double { pow(0.9, -1 / 0.1542) - 1 }
 
     static func retrievability(elapsedDays: Double, stability: Double) -> Double {
         guard stability > 0 else { return 0 }

@@ -16,26 +16,31 @@ enum Grade: Int, CaseIterable, Sendable {
     }
 }
 
-/// Local implementation of the FSRS-5 scheduling algorithm with the
-/// published default weights (the same model ts-fsrs implements in the
-/// reference project). Learning/relearning steps are simplified to a
-/// single 10-minute step for "again"; day intervals follow FSRS.
+/// Local implementation of the FSRS-6 scheduling algorithm with the
+/// published default weights (21 parameters; trainable forgetting-curve
+/// decay w20 and same-day stability damping w19). Learning/relearning
+/// steps are simplified to a single 10-minute step for "again".
 enum FSRS {
-    /// FSRS-5 default parameters w[0...18].
+    /// FSRS-6 default parameters w[0...20].
     private static let w: [Double] = [
-        0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046,
-        1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315,
-        2.9898, 0.51655, 0.6621,
+        0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001,
+        1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014,
+        1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
     ]
-    private static let decay = -0.5
-    private static let factor = 19.0 / 81.0
+    private static var decay: Double { -w[20] }
+    /// Ensures R(S, S) = 90% for the fitted decay.
+    private static var factor: Double { pow(0.9, -1 / w[20]) - 1 }
 
     private static func clampDifficulty(_ d: Double) -> Double {
         min(10, max(1, d))
     }
 
     private static func initialStability(_ grade: Grade) -> Double {
-        max(0.1, w[grade.rawValue - 1])
+        min(100, max(0.001, w[grade.rawValue - 1]))
+    }
+
+    private static func clampStability(_ s: Double) -> Double {
+        min(36500, max(0.001, s))
     }
 
     private static func initialDifficulty(_ grade: Grade) -> Double {
@@ -55,7 +60,10 @@ enum FSRS {
     private static func nextDifficulty(_ d: Double, grade: Grade) -> Double {
         let delta = -w[6] * Double(grade.rawValue - 3)
         let damped = d + delta * (10 - d) / 9
-        let reverted = w[7] * initialDifficulty(.easy) + (1 - w[7]) * damped
+        // Mean reversion target is D0(easy) unclamped (FSRS-6 weights
+        // put it below 1; clamping would drift difficulty upward).
+        let d0Easy = w[4] - exp(w[5] * 3) + 1
+        let reverted = w[7] * d0Easy + (1 - w[7]) * damped
         return clampDifficulty(reverted)
     }
 
@@ -64,21 +72,24 @@ enum FSRS {
     ) -> Double {
         let s = card.stability
         if elapsedDays < 1 {
-            // Same-day (short-term) stability update.
-            let updated = s * exp(w[17] * (Double(grade.rawValue) - 3 + w[18]))
-            return grade == .again ? max(0.1, min(updated, s)) : max(0.1, updated)
+            // FSRS-6 same-day update: gains shrink as stability grows,
+            // and a passing grade never lowers stability.
+            var multiplier = exp(w[17] * (Double(grade.rawValue) - 3 + w[18]))
+                * pow(s, -w[19])
+            if grade != .again { multiplier = max(1, multiplier) }
+            return clampStability(s * multiplier)
         }
         let r = retrievability(elapsedDays: elapsedDays, stability: s)
         if grade == .again {
             let forgotten = w[11] * pow(difficulty, -w[12])
                 * (pow(s + 1, w[13]) - 1) * exp(w[14] * (1 - r))
-            return max(0.1, min(forgotten, s))
+            return clampStability(min(forgotten, s / exp(w[17] * w[18])))
         }
         let hardPenalty = grade == .hard ? w[15] : 1
         let easyBonus = grade == .easy ? w[16] : 1
         let growth = exp(w[8]) * (11 - difficulty) * pow(s, -w[9])
             * (exp(w[10] * (1 - r)) - 1) * hardPenalty * easyBonus
-        return max(0.1, s * (growth + 1))
+        return clampStability(s * (growth + 1))
     }
 
     /// Interval in seconds a grade would produce, for button labels.

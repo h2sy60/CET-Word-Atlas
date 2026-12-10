@@ -175,11 +175,13 @@ struct Settings: Codable, Sendable {
     var examDate: Double = 0
     /// 听音盲测: blur spelling on review/bare-word gates.
     var blindListen: Bool = false
+    /// 冲刺保留率: within 30 days of the exam, retention floor 0.94.
+    var sprintRetention: Bool = false
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case book, bookChosen, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate, blindListen
+        case book, bookChosen, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate, blindListen, sprintRetention
     }
 
     init(from decoder: Decoder) throws {
@@ -196,6 +198,7 @@ struct Settings: Codable, Sendable {
         reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         examDate = try c.decodeIfPresent(Double.self, forKey: .examDate) ?? 0
         blindListen = try c.decodeIfPresent(Bool.self, forKey: .blindListen) ?? false
+        sprintRetention = try c.decodeIfPresent(Bool.self, forKey: .sprintRetention) ?? false
     }
 }
 

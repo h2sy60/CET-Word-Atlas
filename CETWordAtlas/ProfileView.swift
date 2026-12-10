@@ -325,7 +325,12 @@ struct ProfileView: View {
                     ),
                     in: 0.80...0.97, step: 0.01
                 )
-                Text("越高复习越频繁。FSRS 间隔复习按此目标安排下次复习。")
+                Toggle("冲刺保留率（考前30天自动提到94%）", isOn: Binding(
+                    get: { store.settings.sprintRetention },
+                    set: { value in store.updateSettings { $0.sprintRetention = value } }
+                ))
+                .font(.subheadline)
+                Text("越高复习越频繁。FSRS-6 间隔复习按此目标安排下次复习。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

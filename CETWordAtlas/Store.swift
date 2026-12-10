@@ -232,10 +232,21 @@ final class Store: ObservableObject {
 
     // MARK: - Mutations
 
+    /// Sprint mode: exam within 30 days -> retention floor 0.94.
+    var effectiveRetention: Double {
+        guard settings.sprintRetention, settings.examDate > 0 else {
+            return settings.retention
+        }
+        let days = Calendar.current.dateComponents(
+            [.day], from: Calendar.current.startOfDay(for: Date()),
+            to: Date(timeIntervalSince1970: settings.examDate)).day ?? 999
+        return days <= 30 ? max(settings.retention, 0.94) : settings.retention
+    }
+
     func grade(word: Word, grade: Grade, now: Date = Date()) {
         let existing = progress.cards[word.id]
         var card = FSRS.review(
-            card: existing, grade: grade, now: now, retention: settings.retention)
+            card: existing, grade: grade, now: now, retention: effectiveRetention)
         if grade != .again {
             // Exam-aware cap + load-balancing fuzz on the day interval.
             let rawDays = Int((card.due.timeIntervalSince(now) / 86400).rounded())
