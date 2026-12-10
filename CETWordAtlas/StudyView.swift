@@ -31,6 +31,7 @@ struct StudyView: View {
     @State private var pendingGrade: Grade = .good
     @State private var learnStage: [String: Int] = [:]
     @State private var lastCorrect = true
+    @State private var hintShownFor: String?
 
     // Group spelling test state
     @State private var groupWords: [Word] = []
@@ -172,7 +173,11 @@ struct StudyView: View {
     @ViewBuilder
     private func frontCard(word: Word) -> some View {
         if store.card(for: word) != nil {
-            reviewFront(word: word)
+            if word.id.hashValue % 2 == 0 {
+                learnFront(word: word)
+            } else {
+                reviewFront(word: word)
+            }
         } else if (learnStage[word.id] ?? 0) == 0 {
             learnFront(word: word)
         } else {
@@ -245,7 +250,24 @@ struct StudyView: View {
             RoundedRectangle(cornerRadius: 8)
                 .fill(.white.opacity(0.45))
                 .frame(width: 150, height: 26)
-            if stage == 1, let ex = word.examples.first, let en = ex.first {
+            if stage == 1, hintShownFor != word.id {
+                Button {
+                    hintShownFor = word.id
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "lightbulb")
+                            .font(.title3)
+                            .padding(14)
+                            .background(Circle().fill(.white.opacity(0.5)))
+                        Text("提示一下").font(.subheadline)
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+            }
+            if stage == 1, hintShownFor == word.id,
+               let ex = word.examples.first, let en = ex.first {
                 Text(en)
                     .font(.title3)
                     .frame(maxWidth: .infinity, alignment: .leading)
