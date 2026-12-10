@@ -13,15 +13,18 @@ final class Store: ObservableObject {
     init() {
         var loaded: [Word] = []
         var error: String?
-        if let url = Bundle.main.url(forResource: "cet-words", withExtension: "json") {
+        for name in ["cet-words", "cet6-words", "ky-words"] {
+            guard let url = Bundle.main.url(
+                forResource: name, withExtension: "json") else {
+                error = "词库文件缺失：\(name)"
+                continue
+            }
             do {
                 let data = try Data(contentsOf: url)
-                loaded = try JSONDecoder().decode([Word].self, from: data)
+                loaded += try JSONDecoder().decode([Word].self, from: data)
             } catch let decodeError {
                 error = "词库加载失败：\(decodeError.localizedDescription)"
             }
-        } else {
-            error = "词库文件缺失"
         }
         words = loaded
         loadError = error

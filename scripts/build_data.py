@@ -181,8 +181,14 @@ def main() -> int:
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(words, ensure_ascii=False, separators=(",", ":")),
-                   encoding="utf-8")
+    # Split by level so each file stays pushable; cet-words.json is the
+    # CET-4 book (also used by the widget), plus CET-6 and 考研 extras.
+    for name, level in [("cet-words.json", 4), ("cet6-words.json", 6),
+                        ("ky-words.json", 7)]:
+        part = [e for e in words if e["lv"] == level]
+        (out.parent / name).write_text(
+            json.dumps(part, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8")
 
     cet4 = sum(1 for e in words if e["lv"] == 4)
     cet6 = sum(1 for e in words if e["lv"] == 6)

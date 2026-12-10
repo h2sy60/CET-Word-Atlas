@@ -23,6 +23,8 @@
 		D2E3F4A5B6C708192A3B4C5D /* ExtraViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F3A4B5C6D708192A3B4C5D /* ExtraViews.swift */; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 59DAA59D477A91E75E0468AF /* Assets.xcassets */; };
 		47CF06B22797969EA268E6FD /* cet-words.json in Resources */ = {isa = PBXBuildFile; fileRef = 580B9EF43D41E649A3BA5491 /* cet-words.json */; };
+		BB1000000000000000000001 /* cet6-words.json in Resources */ = {isa = PBXBuildFile; fileRef = BB1000000000000000000002 /* cet6-words.json */; };
+		BB1000000000000000000003 /* ky-words.json in Resources */ = {isa = PBXBuildFile; fileRef = BB1000000000000000000004 /* ky-words.json */; };
 		B1C2D3E4F5A60718293A4B5C /* Media in Resources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B5C /* Media */; };
 		AA1000000000000000000001 /* CETWordAtlasWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000002 /* CETWordAtlasWidget.swift */; };
 		AA1000000000000000000003 /* cet-words.json in Resources */ = {isa = PBXBuildFile; fileRef = 580B9EF43D41E649A3BA5491 /* cet-words.json */; };
@@ -46,6 +48,8 @@
 		E2F3A4B5C6D708192A3B4C5D /* ExtraViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraViews.swift; sourceTree = "<group>"; };
 		59DAA59D477A91E75E0468AF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		580B9EF43D41E649A3BA5491 /* cet-words.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = cet-words.json; sourceTree = "<group>"; };
+		BB1000000000000000000002 /* cet6-words.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = cet6-words.json; sourceTree = "<group>"; };
+		BB1000000000000000000004 /* ky-words.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ky-words.json; sourceTree = "<group>"; };
 		C1D2E3F4A5B60718293A4B5C /* Media */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Media; sourceTree = "<group>"; };
 		FE930DE1182D979D65C54991 /* CETWordAtlas.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CETWordAtlas.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000002 /* CETWordAtlasWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CETWordAtlasWidget.swift; sourceTree = "<group>"; };
@@ -111,6 +115,8 @@
 			isa = PBXGroup;
 			children = (
 				580B9EF43D41E649A3BA5491 /* cet-words.json */,
+				BB1000000000000000000002 /* cet6-words.json */,
+				BB1000000000000000000004 /* ky-words.json */,
 				C1D2E3F4A5B60718293A4B5C /* Media */,
 			);
 			path = Resources;
@@ -215,7 +221,9 @@
 			files = (
 				A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */,
 				47CF06B22797969EA268E6FD /* cet-words.json in Resources */,
-				B1C2D3E4F5A60718293A4B5C /* Media in Resources */,
+				BB1000000000000000000001 /* cet6-words.json in Resources */ = {isa = PBXBuildFile; fileRef = BB1000000000000000000002 /* cet6-words.json */; };
+		BB1000000000000000000003 /* ky-words.json in Resources */ = {isa = PBXBuildFile; fileRef = BB1000000000000000000004 /* ky-words.json */; };
+		B1C2D3E4F5A60718293A4B5C /* Media in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

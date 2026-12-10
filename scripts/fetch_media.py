@@ -20,7 +20,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WORDS = ROOT / "CETWordAtlas" / "Resources" / "cet-words.json"
+WORDS = [ROOT / "CETWordAtlas" / "Resources" / name
+         for name in ("cet-words.json", "cet6-words.json", "ky-words.json")]
 MEDIA_DIR = ROOT / "CETWordAtlas" / "Resources" / "Media"
 BASE = "https://raw.githubusercontent.com/designfuchen/word-atlas/main/public/atlas"
 # (remote subdir, local subdir, extension)
@@ -58,7 +59,8 @@ def main() -> None:
                         help="only fetch media for the first N words")
     args = parser.parse_args()
 
-    words = json.loads(WORDS.read_text(encoding="utf-8"))
+    words = [w for path in WORDS
+             for w in json.loads(path.read_text(encoding="utf-8"))]
     # march/March share one media id: download each file once.
     media_ids = sorted({w["media"] for w in words if w.get("media")})
     if args.limit:
