@@ -51,7 +51,7 @@ struct StudyView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .appBackground()
+            .background { blurredWallpaper }
             .navigationTitle("学习")
             .toolbarBackground(.hidden, for: .navigationBar)
             .onAppear {
@@ -61,6 +61,30 @@ struct StudyView: View {
                 }
             }
             .onChange(of: store.book) { _, _ in restart() }
+        }
+    }
+
+    /// Background = blurred home wallpaper (daily illustration),
+    /// like 不背单词, not a fixed gradient.
+    @ViewBuilder
+    private var blurredWallpaper: some View {
+        if let daily = store.dailyWord(book: store.book),
+           let url = daily.imageURL {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    AppBackground()
+                }
+            }
+            .scaleEffect(1.25)
+            .blur(radius: 55)
+            .saturation(1.15)
+            .overlay(Color.white.opacity(0.18))
+            .ignoresSafeArea()
+            .clipped()
+        } else {
+            AppBackground()
         }
     }
 
