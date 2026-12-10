@@ -28,6 +28,7 @@ struct StudyView: View {
     @State private var finishedCount = 0
     @State private var requeued: [String: Int] = [:]
     @State private var started = false
+    @State private var pendingGrade: Grade = .good
 
     // Group spelling test state
     @State private var groupWords: [Word] = []
@@ -129,7 +130,7 @@ struct StudyView: View {
                     WordDetailView(word: word)
                         .padding(18)
                         .glassCard()
-                    gradeButtons(word: word)
+                    nextWrongButtons(word: word)
                 case .spelling: EmptyView()
                 }
             }
@@ -139,7 +140,67 @@ struct StudyView: View {
 
     // MARK: - Stage 1: self-rate
 
+    @ViewBuilder
     private func frontCard(word: Word) -> some View {
+        if store.card(for: word) != nil {
+            reviewFront(word: word)
+        } else {
+            learnFront(word: word)
+        }
+    }
+
+    /// Review front, modeled on 不背单词: word only, bottom self-rate.
+    private func reviewFront(word: Word) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(word.headword)
+                .font(.system(size: 48, weight: .bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            PronunciationRow(word: word)
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.white.opacity(0.45))
+                .frame(width: 220, height: 26)
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.white.opacity(0.45))
+                .frame(width: 150, height: 26)
+            Spacer(minLength: 40)
+            Text("瞬间想起词义，选「认识」\n思考后想起词义，选「模糊」")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 0) {
+                reviewRateButton("认识", color: .teal, grade: .good, word: word)
+                reviewRateButton("模糊", color: .orange, grade: .hard, word: word)
+                reviewRateButton("忘记了", color: .red, grade: .again, word: word)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            speech.play(word: word, accent: store.settings.accent)
+        }
+    }
+
+    private func reviewRateButton(
+        _ title: String, color: Color, grade: Grade, word: Word
+    ) -> some View {
+        Button {
+            pendingGrade = grade
+            stage = .detail
+        } label: {
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Capsule().fill(color).frame(width: 28, height: 5)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func learnFront(word: Word) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(word.headword)
@@ -206,6 +267,7 @@ struct StudyView: View {
                         stage = .detail
                     }
                 } else {
+                    pendingGrade = pickedOption == nil ? .again : .hard
                     stage = .detail
                 }
             } label: {
@@ -378,6 +440,37 @@ struct StudyView: View {
     }
 
     // MARK: - Grading + grouping
+
+    private func nextWrongButtons(word: Word) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                apply(grade: pendingGrade, word: word)
+            } label: {
+                VStack(spacing: 6) {
+                    Text("下一词")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Capsule().fill(Color.teal).frame(width: 28, height: 5)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.plain)
+            Button {
+                apply(grade: .again, word: word)
+            } label: {
+                VStack(spacing: 6) {
+                    Text("记错了")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Capsule().fill(Color.red).frame(width: 28, height: 5)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.plain)
+        }
+    }
 
     private func gradeButtons(word: Word) -> some View {
         GlassEffectContainer(spacing: 10) {
