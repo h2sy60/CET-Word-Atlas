@@ -29,7 +29,6 @@ jobs:
 
       - name: Generate app icon
         run: |
-          python3 -m pip install --quiet pillow
           python3 scripts/make_icon.py
 
       - name: Build (unsigned)
