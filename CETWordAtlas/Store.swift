@@ -265,7 +265,11 @@ final class Store: ObservableObject {
             card.due = now.addingTimeInterval(Double(balanced) * 86400)
         }
         progress.cards[word.id] = card
-        if existing != nil {
+        // True retention: only first attempts on due reviews from a
+        // previous day; same-day 10-minute steps don't count.
+        if let existing, existing.due <= now,
+           (existing.lastReview ?? existing.firstSeen)
+               < Calendar.current.startOfDay(for: now) {
             progress.reviewHistory.append(
                 ReviewOutcome(date: now, correct: grade != .again))
             if progress.reviewHistory.count > 2000 {
