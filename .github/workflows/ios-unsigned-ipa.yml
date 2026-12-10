@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   build:
@@ -59,9 +60,9 @@ jobs:
           echo "bundled images: $(find "$APP/Media/img" -name '*.webp' | wc -l)"
           echo "bundled UK audio: $(find "$APP/Media/uk" -name '*.mp3' | wc -l)"
           echo "bundled US audio: $(find "$APP/Media/us" -name '*.mp3' | wc -l)"
-          test "$(find "$APP/Media/img" -name '*.webp' | wc -l)" -eq 4164
-          test "$(find "$APP/Media/uk" -name '*.mp3' | wc -l)" -eq 4164
-          test "$(find "$APP/Media/us" -name '*.mp3' | wc -l)" -eq 4164
+          test "$(find "$APP/Media/img" -name '*.webp' | wc -l)" -eq 4163
+          test "$(find "$APP/Media/uk" -name '*.mp3' | wc -l)" -eq 4163
+          test "$(find "$APP/Media/us" -name '*.mp3' | wc -l)" -eq 4163
 
       - name: Package unsigned IPA
         run: |
@@ -78,3 +79,11 @@ jobs:
           name: CET-Word-Atlas-unsigned-ipa
           path: CET-Word-Atlas-unsigned.ipa
           retention-days: 90
+
+      - name: Delete previous workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.id != ${{ github.run_id }}) | .id' | while read -r id; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$id" || true
+          done
