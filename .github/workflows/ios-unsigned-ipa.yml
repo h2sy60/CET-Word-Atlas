@@ -61,9 +61,11 @@ jobs:
           echo "bundled images: $(find "$APP/Media/img" -name '*.webp' | wc -l)"
           echo "bundled UK audio: $(find "$APP/Media/uk" -name '*.mp3' | wc -l)"
           echo "bundled US audio: $(find "$APP/Media/us" -name '*.mp3' | wc -l)"
-          test "$(find "$APP/Media/img" -name '*.webp' | wc -l)" -eq 4163
-          test "$(find "$APP/Media/uk" -name '*.mp3' | wc -l)" -eq 4163
-          test "$(find "$APP/Media/us" -name '*.mp3' | wc -l)" -eq 4163
+          echo "bundled example audio: $(find "$APP/Media/ex" -name '*.mp3' | wc -l)"
+          test "$(find "$APP/Media/img" -name '*.webp' | wc -l)" -eq 4914
+          test "$(find "$APP/Media/uk" -name '*.mp3' | wc -l)" -eq 4914
+          test "$(find "$APP/Media/us" -name '*.mp3' | wc -l)" -eq 4914
+          test "$(find "$APP/Media/ex" -name '*.mp3' | wc -l)" -eq 4914
 
       - name: Package unsigned IPA
         run: |
