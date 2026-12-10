@@ -7,8 +7,8 @@ struct AppBackground: View {
     var body: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.58, green: 0.84, blue: 0.91),
-                Color(red: 0.74, green: 0.89, blue: 0.56),
+                Color(red: 0.90, green: 0.94, blue: 0.94),
+                Color(red: 0.94, green: 0.95, blue: 0.90),
             ],
             startPoint: .top, endPoint: .bottom
         )
