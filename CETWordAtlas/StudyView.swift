@@ -140,35 +140,87 @@ struct StudyView: View {
     // MARK: - Stage 1: self-rate
 
     private func frontCard(word: Word) -> some View {
-        VStack(spacing: 16) {
-            WordIllustration(word: word, height: 240)
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(word.headword)
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
+                    .font(.system(size: 48, weight: .bold))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
                 FreqBadge(word: word)
             }
             PronunciationRow(word: word)
-            Text("先想一想它的意思")
+            Text("先回想词义再选择，想不起来「看答案」")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Picker("提示", selection: $peek) {
-                Text("无提示").tag(Peek.none)
-                Text("例句").tag(Peek.examples)
-                Text("词族").tag(Peek.family)
+            Spacer(minLength: 24)
+            VStack(spacing: 10) {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        pickOption(option, word: word)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !word.primaryPOS.isEmpty {
+                                Text(word.primaryPOS)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(option)
+                                .font(.title3)
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(optionBackground(option, word: word)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(pickedOption != nil)
+                }
             }
-            .pickerStyle(.segmented)
-            peekPanel(word: word)
-            HStack(spacing: 12) {
-                rateButton("不认识", tint: .red) { stage = .detail }
-                rateButton("模糊", tint: .orange) { stage = .detail }
-                rateButton("认识", tint: .green) { startChoice(word: word) }
-            }
+            bottomAction(word: word)
         }
-        .padding(18)
-        .glassCard()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
+            if options.isEmpty { makeOptions(word: word) }
             speech.play(word: word, accent: store.settings.accent)
         }
+    }
+
+    private func optionBackground(_ option: String, word: Word) -> Color {
+        guard let pickedOption else { return .white.opacity(0.55) }
+        if option == word.primaryZH { return .green.opacity(0.45) }
+        if option == pickedOption { return .red.opacity(0.35) }
+        return .white.opacity(0.35)
+    }
+
+    private func bottomAction(word: Word) -> some View {
+        VStack(spacing: 6) {
+            Button {
+                if let pickedOption {
+                    if pickedOption == word.primaryZH {
+                        recallRevealed = false
+                        stage = .recall
+                    } else {
+                        stage = .detail
+                    }
+                } else {
+                    stage = .detail
+                }
+            } label: {
+                Text(pickedOption == nil ? "看答案" : "继续")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.plain)
+            Capsule()
+                .fill(pickedOption == nil ? Color.red : Color.teal)
+                .frame(width: 28, height: 5)
+        }
+        .padding(.top, 8)
     }
 
     @ViewBuilder
@@ -221,7 +273,7 @@ struct StudyView: View {
 
     // MARK: - Stage 2: choose meaning
 
-    private func startChoice(word: Word) {
+    private func makeOptions(word: Word) {
         var distractors: [String] = []
         var seen: Set<String> = [word.primaryZH]
         let pool = store.bookWords(store.book)
@@ -236,7 +288,6 @@ struct StudyView: View {
         }
         options = (distractors + [word.primaryZH]).shuffled()
         pickedOption = nil
-        stage = .choice
     }
 
     private func choiceCard(word: Word) -> some View {
@@ -381,6 +432,8 @@ struct StudyView: View {
         let queueDone = index + 1 >= queue.count
         withAnimation(.spring(duration: 0.35)) {
             peek = .none
+            options = []
+            pickedOption = nil
             index += 1
             if groupFull || queueDone, !groupWords.isEmpty {
                 startSpelling()
