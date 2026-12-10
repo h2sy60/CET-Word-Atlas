@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'CETWordAtlas/**'
+      - 'CETWordAtlasTests/**'
       - 'CETWordAtlasWidget/**'
       - 'CETWordAtlas.xcodeproj/**'
       - 'scripts/make_icon.py'
@@ -33,6 +34,11 @@ jobs:
       - name: Generate app icon
         run: |
           python3 scripts/make_icon.py
+
+      - name: Unit tests (pure logic)
+        run: |
+            xcrun simctl list devices available | grep -E 'iPhone' | head -5
+            xcodebuild test -project CETWordAtlas.xcodeproj -scheme CETWordAtlasTests -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
 
       - name: Fetch bundled media (illustrations + UK/US audio)
         run: python3 scripts/fetch_media.py
