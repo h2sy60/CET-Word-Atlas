@@ -1,4 +1,4 @@
-# 四六级词图 · CET Word Atlas
+# 上岸计划 · CET Word Atlas
 
 把单词变成画面，让复习有迹可循。
 

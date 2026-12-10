@@ -18,7 +18,7 @@ struct TodayView: View {
                 .padding(20)
             }
             .appBackground()
-            .navigationTitle("四六级词图")
+            .navigationTitle("上岸计划")
             .toolbarBackground(.hidden, for: .navigationBar)
         }
     }

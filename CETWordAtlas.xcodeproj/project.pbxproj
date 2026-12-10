@@ -234,7 +234,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlas/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "四六级词图";
+				INFOPLIST_KEY_CFBundleDisplayName = "上岸计划";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -263,7 +263,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlas/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "四六级词图";
+				INFOPLIST_KEY_CFBundleDisplayName = "上岸计划";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
