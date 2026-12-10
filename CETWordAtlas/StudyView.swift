@@ -20,7 +20,8 @@ struct StudyView: View {
         case front        // self-rate 认识 / 模糊 / 不认识
         case detail       // full entry + FSRS grade
         case spelling     // group spelling test
-        case groupDone    // group finished: optional spelling
+        case groupDone    // group summary （小结）
+        case spellingChoice // ask: spell all / wrong only / skip
     }
 
     private enum Peek { case none, examples, family }
@@ -29,7 +30,7 @@ struct StudyView: View {
     @State private var index = 0
     @State private var stage: Stage = .front
     @State private var peek: Peek = .none
-    @State private var options: [String] = []
+    @State private var options: [ChoiceOption] = []
     @State private var pickedOption: String?
     @State private var finishedCount = 0
     @State private var requeued: [String: Int] = [:]
@@ -55,6 +56,12 @@ struct StudyView: View {
     @State private var optionsWordId: String?
     @State private var lastElapsed: TimeInterval = 999
     @State private var skippedHintIds: Set<String> = []
+    /// Frozen snapshot for the detail page: the fading-out detail view
+    /// must never re-render with the next word (answer leak).
+    @State private var detailWord: Word?
+    @State private var progressHighWater: Double = 0
+    @State private var sessionWrongIds: Set<String> = []
+    @State private var expandedSummaryId: String?
     @Environment(\.scenePhase) private var scenePhase
 
     // Group spelling test state
@@ -65,6 +72,8 @@ struct StudyView: View {
     @State private var spellingResult: Bool?
     @State private var spellingWrong: [Word] = []
     @State private var spellingSecondPass = false
+    @State private var spellingHint = false
+    @FocusState private var spellingFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -74,6 +83,8 @@ struct StudyView: View {
                 Group {
                 if stage == .spelling {
                     spellingView
+                } else if stage == .spellingChoice {
+                    spellingChoiceView
                 } else if stage == .groupDone {
                     groupDoneView
                 } else if let word = currentWord {
@@ -91,12 +102,15 @@ struct StudyView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.primary)
                         .padding(10)
+                        .background(Circle().fill(.white.opacity(0.65)))
                         .glassEffect(.regular, in: Circle())
                         .contentShape(Circle())
+                        .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 16)
             }
+            .zIndex(1)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -110,6 +124,11 @@ struct StudyView: View {
             .onChange(of: store.book) { _, _ in
                 ActiveSessionStore.clear()
                 restart()
+            }
+            .animation(nil, value: stage)
+            .animation(nil, value: currentWord?.id)
+            .onChange(of: gateProgress) { _, value in
+                progressHighWater = max(progressHighWater, value)
             }
             .onChange(of: currentWord?.id) { _, _ in blindRevealed = false }
             .sensoryFeedback(.impact(weight: .light), trigger: correctFeedback)
@@ -262,6 +281,18 @@ struct StudyView: View {
         optionsWordId = nil
         skippedHintIds = []
         blindRevealed = false
+        detailWord = nil
+        progressHighWater = 0
+        sessionWrongIds = []
+        expandedSummaryId = nil
+    }
+
+    /// Enter detail with a frozen word snapshot, no transition.
+    private func showDetail(_ word: Word) {
+        detailWord = word
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { stage = .detail }
     }
 
     /// 斩词: mark known, drop from queue/target, never review again.
@@ -273,9 +304,9 @@ struct StudyView: View {
         if mode == .learn, engine != nil {
             _ = engine?.markCurrentAsMastered()
             syncFromEngine()
-            if engine?.isFinished == true, !groupWords.isEmpty {
-                stage = .groupDone
-                engine?.setGroupState(ids: groupWords.map(\.id), awaiting: true)
+            if engine?.isFinished == true, !summaryWords.isEmpty {
+                stage = .spellingChoice
+                engine?.setGroupState(ids: summaryWords.map(\.id), awaiting: true)
             } else {
                 stage = .front
             }
@@ -332,8 +363,10 @@ struct StudyView: View {
             .compactMap { store.word(id: $0) }
             .filter { !store.isKnown($0) }
         syncFromEngine()
+        sessionWrongIds = Set(restored.snapshot.wrongWordIds)
+        progressHighWater = gateProgress
         stage = restored.snapshot.awaitingGroupReview && !groupWords.isEmpty
-            ? .groupDone : .front
+            ? .spellingChoice : .front
         return true
     }
 
@@ -358,12 +391,35 @@ struct StudyView: View {
         .padding(20)
     }
 
+    /// Current gate for the 3-dot micro progress (new words only).
+    private var currentGate: Int? {
+        guard let word = currentWord, store.card(for: word) == nil else { return nil }
+        if mode == .learn { return engine?.currentProgress?.stage.rawValue }
+        return learnStage[word.id] ?? 0
+    }
+
     private func sessionView(word: Word) -> some View {
         ScrollView {
             VStack(spacing: 16) {
                 HStack {
-                    Text("\(completedIds.count) / \(targetIds.count) 词")
-                        .font(.subheadline.weight(.semibold))
+                    HStack(spacing: 0) {
+                        Text("\(completedIds.count)")
+                            .contentTransition(.numericText())
+                            .animation(.snappy, value: completedIds.count)
+                        Text(" / \(targetIds.count) 词")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    if let gate = currentGate {
+                        HStack(spacing: 5) {
+                            ForEach(0..<3, id: \.self) { i in
+                                Circle()
+                                    .fill(i <= gate ? Color.orange
+                                        : Color.primary.opacity(0.18))
+                                    .frame(width: 8, height: 8)
+                            }
+                        }
+                        .padding(.leading, 8)
+                    }
                     Spacer()
                     Button("标熟") { markKnownCurrent(word) }
                         .font(.caption.weight(.semibold))
@@ -378,20 +434,31 @@ struct StudyView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.leading, 44)
-                ProgressView(value: gateProgress, total: 1)
+                ProgressView(
+                    value: max(progressHighWater, gateProgress), total: 1)
 
                 switch stage {
-                case .front: frontCard(word: word)
+                case .front:
+                    frontCard(word: word)
+                        .id("front-\(word.id)-\(currentGate ?? -1)")
                 case .detail:
-                    WordDetailView(word: word)
+                    // Frozen snapshot word: never the dynamic next word.
+                    let frozen = detailWord ?? word
+                    WordDetailView(word: frozen)
                         .padding(18)
                         .glassCard()
-                    nextWrongButtons(word: word)
-                case .spelling, .groupDone: EmptyView()
+                        .id("detail-\(frozen.id)")
+                    nextWrongButtons(word: frozen)
+                case .spelling, .groupDone, .spellingChoice: EmptyView()
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 36)
         }
+        // Fresh scroll position per word+stage (no inherited offset
+        // pressing the detail card under the progress bar).
+        .id("session-\(word.id)-\(stage == .detail ? "d" : "f")")
     }
 
     // MARK: - Stage 1: self-rate
@@ -458,7 +525,8 @@ struct StudyView: View {
     ) -> some View {
         Button {
             pendingGrade = grade
-            stage = .detail
+            if grade == .again { sessionWrongIds.insert(word.id) }
+            showDetail(word)
         } label: {
             VStack(spacing: 6) {
                 Text(title)
@@ -525,8 +593,8 @@ struct StudyView: View {
                     .multilineTextAlignment(.center)
             }
             HStack(spacing: 0) {
-                knowButton("认识", color: .teal, correct: true)
-                knowButton("不认识", color: .red, correct: false)
+                knowButton("认识", color: .teal, correct: true, word: word)
+                knowButton("不认识", color: .red, correct: false, word: word)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -538,13 +606,16 @@ struct StudyView: View {
         }
     }
 
-    private func knowButton(_ title: String, color: Color, correct: Bool) -> some View {
+    private func knowButton(
+        _ title: String, color: Color, correct: Bool, word: Word
+    ) -> some View {
         Button {
             lastCorrect = correct
+            if !correct { sessionWrongIds.insert(word.id) }
             lastElapsed = elapsedNow()
             lastAnswerFast = lastElapsed <= 2.5
             submitLearnOutcome()
-            stage = .detail
+            showDetail(word)
         } label: {
             VStack(spacing: 6) {
                 Text(title)
@@ -587,17 +658,20 @@ struct StudyView: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 24)
             VStack(spacing: 10) {
-                ForEach(options, id: \.self) { option in
+                ForEach(options, id: \.meaning) { option in
                     Button {
                         pickOption(option, word: word)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            if !word.primaryPOS.isEmpty {
-                                Text(word.primaryPOS)
+                            // Each option's OWN pos; shown only when all
+                            // options have one, so labels never lie or
+                            // appear inconsistently.
+                            if options.allSatisfy({ !$0.pos.isEmpty }) {
+                                Text(option.pos)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            Text(option)
+                            Text(option.meaning)
                                 .font(.title3)
                                 .foregroundStyle(.primary)
                                 .multilineTextAlignment(.leading)
@@ -606,7 +680,7 @@ struct StudyView: View {
                         .padding(16)
                         .background(
                             RoundedRectangle(cornerRadius: 16)
-                                .fill(optionBackground(option, word: word)))
+                                .fill(optionBackground(option.meaning, word: word)))
                         .contentShape(RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
@@ -646,11 +720,12 @@ struct StudyView: View {
                 // re-enters the queue for gates 2 and 3. No recall step.
                 if pickedOption == nil {
                     lastCorrect = false
+                    sessionWrongIds.insert(word.id)
                     pendingGrade = .again
                     lastElapsed = elapsedNow()
                     submitLearnOutcome()
                 }
-                stage = .detail
+                showDetail(word)
             } label: {
                 Text(pickedOption == nil ? "看答案" : "继续")
                     .font(.title3.weight(.semibold))
@@ -673,10 +748,11 @@ struct StudyView: View {
         pickedOption = nil
     }
 
-    private func pickOption(_ option: String, word: Word) {
+    private func pickOption(_ option: ChoiceOption, word: Word) {
         guard pickedOption == nil else { return }
-        pickedOption = option
-        let correct = option == word.primaryZH
+        pickedOption = option.meaning
+        let correct = option.meaning == word.primaryZH
+        if !correct { sessionWrongIds.insert(word.id) }
         // New words: drives the three-gate advance/reset. Reviews:
         // drives the FSRS grade applied from the detail page.
         lastCorrect = correct
@@ -693,7 +769,7 @@ struct StudyView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(450))
                 if currentWord?.id == pickedID, stage == .front {
-                    stage = .detail
+                    showDetail(word)
                 }
             }
         }
@@ -722,6 +798,7 @@ struct StudyView: View {
             return
         }
         if !lastCorrect {
+            sessionWrongIds.insert(word.id)
             wrongCount[word.id, default: 0] += 1
             lockedFullFlow.insert(word.id)
             if (wrongCount[word.id] ?? 0) >= 3 {
@@ -747,7 +824,9 @@ struct StudyView: View {
         // Re-test after 2-3 other words, not immediately (working
         // memory) and not only at the very end.
         queue.insert(word, at: min(index + 4, queue.count))
-        withAnimation(.spring(duration: 0.35)) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             index += 1
             stage = .front
         }
@@ -767,15 +846,18 @@ struct StudyView: View {
         let groupFull = groupWords.count >= max(1, store.settings.groupSize)
         let queueDone = mode == .learn
             ? (engine?.isFinished ?? true) : index + 1 >= queue.count
-        withAnimation(.spring(duration: 0.35)) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             peek = .none
             options = []
             pickedOption = nil
             optionsWordId = nil
+            detailWord = nil
             if mode != .learn { index += 1 }
-            if (groupFull || queueDone), !groupWords.isEmpty {
-                stage = .groupDone
-                engine?.setGroupState(ids: groupWords.map(\.id), awaiting: true)
+            if (groupFull || queueDone), !summaryWords.isEmpty {
+                stage = .spellingChoice
+                engine?.setGroupState(ids: summaryWords.map(\.id), awaiting: true)
             } else {
                 stage = .front
             }
@@ -812,6 +894,7 @@ struct StudyView: View {
             }
         }
         syncFromEngine()
+        sessionWrongIds.formUnion(engine?.snapshot.wrongWordIds ?? [])
         moveAfterCompletion()
     }
 
@@ -863,6 +946,7 @@ struct StudyView: View {
     }
 
     private func apply(grade: Grade, word: Word) {
+        if grade == .again { sessionWrongIds.insert(word.id) }
         store.grade(word: word, grade: grade)
         finishedCount += 1
         if grade != .again { completedIds.insert(word.id) }
@@ -878,70 +962,201 @@ struct StudyView: View {
         moveAfterCompletion()
     }
 
+    /// Single source for the group summary: title, list rows and the
+    /// spelling count all read this array (completed minus mastered).
+    private var summaryWords: [Word] {
+        var seen: Set<String> = []
+        return groupWords.filter { word in
+            !store.isKnown(word) && seen.insert(word.id).inserted
+        }
+    }
+
+    private var summaryRemaining: Int {
+        max(0, targetIds.count - completedIds.count)
+    }
+
+    /// 不背单词-style group summary: title 小结, tappable rows that
+    /// expand to phonetic + meaning + favorite, fixed bottom bar.
     private var groupDoneView: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                Text("本组完成 · \(completedIds.count) / \(targetIds.count) 词")
-                    .font(.title3.bold())
+        VStack(spacing: 0) {
+            Text("小结")
+                .font(.title3.bold())
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+            ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(groupWords) { word in
-                        HStack(spacing: 8) {
-                            if (wrongCount[word.id] ?? 0) > 0
-                                || (engine?.snapshot.wrongWordIds.contains(word.id) ?? false)
-                                || (requeued[word.id] ?? 0) > 0 {
-                                Circle().fill(.orange).frame(width: 8, height: 8)
-                            }
-                            Button {
-                                speech.play(word: word, accent: store.settings.accent)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Text(word.headword).font(.headline)
-                                    Text(word.primaryZH)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            Spacer()
-                            Button {
-                                store.toggleFavorite(word)
-                            } label: {
-                                Image(systemName: store.isFavorite(word)
-                                    ? "star.fill" : "star")
-                                    .foregroundStyle(.orange)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.vertical, 8)
-                        Divider().opacity(0.4)
+                    ForEach(summaryWords) { word in
+                        summaryRow(word)
+                        Divider().opacity(0.35)
                     }
                 }
                 .padding(.horizontal, 16)
                 .glassCard()
-                Button("拼写巩固（\(groupWords.count) 词）") { startSpelling() }
-                    .buttonStyle(.glassProminent)
-                Button(sessionFinished ? "完成" : "跳过，继续") {
-                    groupWords = []
-                    engine?.setGroupState(ids: [], awaiting: false)
-                    stage = .front
-                    saveSession()
-                }
-                .buttonStyle(.glass)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
             }
-            .padding(20)
+            VStack(spacing: 10) {
+                Text(mode == .review
+                    ? "已复习 \(summaryWords.count) 词，还剩 \(summaryRemaining) 词"
+                    : "已学 \(summaryWords.count) 词，还剩 \(summaryRemaining) 词")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    Button {
+                        groupWords = []
+                        expandedSummaryId = nil
+                        engine?.setGroupState(ids: [], awaiting: false)
+                        stage = .front
+                        saveSession()
+                    } label: {
+                        Text(sessionFinished ? "完成" : "继续")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Capsule().fill(Color.teal).frame(width: 28, height: 5)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+            .background(.white.opacity(0.55))
+        }
+    }
+
+    @ViewBuilder
+    private func summaryRow(_ word: Word) -> some View {
+        let expanded = expandedSummaryId == word.id
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if sessionWrongIds.contains(word.id)
+                    || (engine?.snapshot.wrongWordIds.contains(word.id) ?? false) {
+                    Circle().fill(.orange).frame(width: 8, height: 8)
+                }
+                Text(word.headword)
+                    .font(.headline)
+                Spacer()
+                Text(mode == .review ? "复习完成" : "学习完成")
+                    .font(.subheadline)
+                    .foregroundStyle(.teal)
+            }
+            if expanded {
+                HStack(spacing: 10) {
+                    if !word.uk.isEmpty {
+                        Text(word.uk)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        speech.play(word: word, accent: store.settings.accent)
+                    } label: {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .foregroundStyle(.teal)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Button {
+                        store.toggleFavorite(word)
+                    } label: {
+                        Image(systemName: store.isFavorite(word)
+                            ? "star.fill" : "star")
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(word.allZH)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 8)
+        .background(expanded
+            ? Color.primary.opacity(0.06) : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            expandedSummaryId = expanded ? nil : word.id
         }
     }
 
     // MARK: - Group spelling test
 
-    private func startSpelling() {
-        spellingQueue = groupWords.shuffled()
-        groupWords = []
-        // Exiting during spelling abandons the test consistently:
-        // group state is cleared in the saved session too.
-        engine?.setGroupState(ids: [], awaiting: false)
+    private var summaryWrongWords: [Word] {
+        summaryWords.filter {
+            sessionWrongIds.contains($0.id)
+                || (engine?.snapshot.wrongWordIds.contains($0.id) ?? false)
+        }
+    }
+
+    /// 不背单词 flow: group done -> ask spelling -> summary.
+    private var spellingChoiceView: some View {
+        VStack(spacing: 18) {
+            HStack {
+                Spacer()
+                Button { stage = .groupDone } label: {
+                    Image(systemName: "arrow.right")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .padding(14)
+                        .background(Circle().fill(.white.opacity(0.7)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 72))
+                .foregroundStyle(.yellow)
+            Text("本组单词辨识完成")
+                .font(.title.bold())
+            Text("继续拼写，加强记忆")
+                .foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                spellingChoiceButton(
+                    title: "拼全部", count: summaryWords.count) {
+                    startSpelling(words: summaryWords)
+                }
+                spellingChoiceButton(
+                    title: "拼错词", count: summaryWrongWords.count) {
+                    startSpelling(words: summaryWrongWords)
+                }
+                .disabled(summaryWrongWords.isEmpty)
+                .opacity(summaryWrongWords.isEmpty ? 0.45 : 1)
+            }
+            Spacer()
+            Text("点右上角箭头跳过拼写，进入小结")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+    }
+
+    private func spellingChoiceButton(
+        title: String, count: Int, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.orange)
+                Text("\(count) 词")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(Capsule().fill(.white.opacity(0.65)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func startSpelling(words: [Word]) {
+        spellingQueue = words.shuffled()
         saveSession()
         spellingIndex = 0
         spellingInput = ""
@@ -951,56 +1166,159 @@ struct StudyView: View {
         stage = .spelling
     }
 
+    /// 不背单词-style spelling: big teal input, meaning below,
+    /// dots progress, skip / hint / submit round buttons.
     private var spellingView: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if spellingIndex < spellingQueue.count {
-                    let word = spellingQueue[spellingIndex]
-                    Text("组后拼写 \(spellingIndex + 1) / \(spellingQueue.count)"
-                        + (spellingSecondPass ? "（错词回炉）" : ""))
-                        .font(.subheadline.weight(.semibold))
-                    VStack(spacing: 14) {
-                        Text(word.primaryZH)
-                            .font(.title2.bold())
-                            .multilineTextAlignment(.center)
-                        if !word.uk.isEmpty {
-                            Text(word.uk).foregroundStyle(.secondary)
-                        }
-                        Button {
-                            speech.play(word: word, accent: store.settings.accent)
-                        } label: {
-                            Label("听发音", systemImage: "speaker.wave.3.fill")
-                        }
-                        .buttonStyle(.glass)
-                        TextField("拼写这个单词", text: $spellingInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .multilineTextAlignment(.center)
-                            .font(.title3)
-                            .padding(12)
-                            .glassCard(cornerRadius: 16)
-                            .disabled(spellingResult != nil)
-                        if let spellingResult {
-                            Text(spellingResult
-                                ? "拼对了" : "正确拼写：\(word.headword)")
-                                .font(.headline)
-                                .foregroundStyle(spellingResult ? .green : .red)
-                            Button("下一词") { advanceSpelling() }
-                                .buttonStyle(.glassProminent)
-                        } else {
-                            Button("检查") { checkSpelling(word) }
-                                .buttonStyle(.glassProminent)
-                                .disabled(spellingInput
-                                    .trimmingCharacters(in: .whitespaces).isEmpty)
+        VStack(spacing: 0) {
+            if spellingIndex < spellingQueue.count {
+                let word = spellingQueue[spellingIndex]
+                HStack(spacing: 14) {
+                    Text("\(spellingIndex)/\(spellingQueue.count)")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 5) {
+                        ForEach(0..<spellingQueue.count, id: \.self) { i in
+                            Circle()
+                                .fill(i <= spellingIndex
+                                    ? Color.secondary : Color.secondary.opacity(0.3))
+                                .frame(width: i == spellingIndex ? 9 : 6,
+                                       height: i == spellingIndex ? 9 : 6)
                         }
                     }
-                    .padding(20)
-                    .frame(maxWidth: .infinity)
-                    .glassCard()
+                    Spacer()
+                    Button { store.toggleFavorite(word) } label: {
+                        Image(systemName: store.isFavorite(word)
+                            ? "star.fill" : "star")
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 56)
+                Spacer()
+                ZStack {
+                    TextField("", text: $spellingInput)
+                        .focused($spellingFocused)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit { submitSpelling(word) }
+                        .opacity(0.01)
+                        .frame(height: 60)
+                    HStack(spacing: 2) {
+                        if spellingInput.isEmpty {
+                            Rectangle().fill(.orange)
+                                .frame(width: 3, height: 52)
+                        } else {
+                            spellingLetters(word)
+                            Rectangle().fill(.orange)
+                                .frame(width: 3, height: 52)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { spellingFocused = true }
+                if spellingResult == false {
+                    Text(word.headword)
+                        .font(.system(size: 44, weight: .semibold))
+                        .foregroundStyle(.teal)
+                        .padding(.top, 10)
+                } else {
+                    Text(word.primaryZH)
+                        .font(.title3)
+                        .padding(.top, 18)
+                }
+                Spacer()
+                HStack {
+                    spellingRoundButton("xmark") { skipSpelling(word) }
+                    Spacer()
+                    if spellingHint {
+                        Text(word.uk.isEmpty ? word.headword.prefix(1) + "…" : word.uk)
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 14)
+                            .background(Capsule().fill(.white.opacity(0.65)))
+                    } else {
+                        spellingRoundButton("lightbulb") {
+                            spellingHint = true
+                            speech.play(word: word, accent: store.settings.accent)
+                        }
+                    }
+                    Spacer()
+                    spellingRoundButton(
+                        spellingResult == nil ? "arrow.right" : "checkmark") {
+                        submitSpelling(word)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
             }
-            .padding(20)
         }
+        .onAppear {
+            spellingFocused = true
+            if spellingIndex < spellingQueue.count {
+                speech.play(word: spellingQueue[spellingIndex],
+                            accent: store.settings.accent)
+            }
+        }
+        .onChange(of: spellingIndex) { _, newIndex in
+            // Play the word before spelling it.
+            if newIndex < spellingQueue.count {
+                speech.play(word: spellingQueue[newIndex],
+                            accent: store.settings.accent)
+            }
+        }
+    }
+
+    /// Typed letters: teal when right, amber when wrong (after check).
+    private func spellingLetters(_ word: Word) -> some View {
+        let typed = Array(spellingInput.lowercased())
+        let target = Array(word.headword.lowercased())
+        return HStack(spacing: 0) {
+            ForEach(Array(typed.enumerated()), id: \.offset) { i, ch in
+                Text(String(ch))
+                    .font(.system(size: 52, weight: .semibold))
+                    .foregroundStyle(spellingResult == false
+                        && (i >= target.count || target[i] != ch)
+                        ? .orange : .teal)
+            }
+        }
+    }
+
+    private func spellingRoundButton(
+        _ icon: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .padding(18)
+                .background(Circle().fill(.white.opacity(0.65)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func submitSpelling(_ word: Word) {
+        if spellingResult != nil {
+            advanceSpelling()
+        } else if !spellingInput
+            .trimmingCharacters(in: .whitespaces).isEmpty {
+            checkSpelling(word)
+            if spellingResult == true {
+                advanceSpelling()
+            }
+        }
+    }
+
+    private func skipSpelling(_ word: Word) {
+        if spellingResult == nil {
+            store.recordPractice(correct: false, word: word)
+            if !spellingSecondPass { spellingWrong.append(word) }
+        }
+        advanceSpelling()
     }
 
     private func checkSpelling(_ word: Word) {
@@ -1009,6 +1327,8 @@ struct StudyView: View {
             .lowercased()
         let correct = answer == word.headword.lowercased()
         spellingResult = correct
+        // Play the word on both correct and wrong answers.
+        speech.play(word: word, accent: store.settings.accent)
         store.recordPractice(correct: correct, word: word)
         if !correct, !spellingSecondPass {
             spellingWrong.append(word)
@@ -1018,6 +1338,7 @@ struct StudyView: View {
     private func advanceSpelling() {
         spellingInput = ""
         spellingResult = nil
+        spellingHint = false
         spellingIndex += 1
         if spellingIndex >= spellingQueue.count {
             if !spellingSecondPass, !spellingWrong.isEmpty {
@@ -1026,7 +1347,8 @@ struct StudyView: View {
                 spellingIndex = 0
                 spellingSecondPass = true
             } else {
-                stage = .front
+                // Spelling done -> group summary.
+                stage = .groupDone
                 saveSession()
             }
         }

@@ -57,7 +57,7 @@ struct LearnSessionSnapshot: Codable, Sendable {
 }
 
 struct LearnSessionEngine: Sendable {
-    static let workingPoolSize = 6
+    static let workingPoolSize = 5
     static let fastChoiceThreshold: TimeInterval = 2.5
     static let maxWrongBeforeForceGraduate = 3
     static let maxIdleExpiration: TimeInterval = 48 * 3600
@@ -195,7 +195,7 @@ struct LearnSessionEngine: Sendable {
             } else {
                 snapshot.activePool[idx].wrongCount += 1
                 snapshot.activePool[idx].lockedFullFlow = true
-                snapshot.activePool[idx].cooldown = 2
+                snapshot.activePool[idx].cooldown = 3
                 if !snapshot.wrongWordIds.contains(outcome.wordId) {
                     snapshot.wrongWordIds.append(outcome.wordId)
                 }
@@ -275,11 +275,13 @@ struct LearnSessionEngine: Sendable {
         let weights = candidates.map { item -> Int in
             let stageWeight: Int
             switch item.stage {
-            case .choice: stageWeight = 2
+            case .choice: stageWeight = 1
             case .sentenceHint: stageWeight = 3
-            case .bareWord: stageWeight = 5
+            case .bareWord: stageWeight = 8
             }
-            return stageWeight + (item.wrongCount > 0 ? 2 : 0)
+            // No wrong-word weight bonus: wrong words retest after a
+            // normal cooldown instead of hogging the pool.
+            return stageWeight
         }
         var roll = Int.random(in: 0..<max(1, weights.reduce(0, +)))
         for (item, weight) in zip(candidates, weights) {
@@ -325,6 +327,13 @@ struct DistractorEntry: Sendable {
     let familyMembers: Set<String>
     let briefMeaning: String
     let meaningTokens: Set<String>
+}
+
+/// One choice option carrying its OWN part of speech (never the
+/// target word's), so option labels cannot lie.
+struct ChoiceOption: Sendable, Equatable {
+    let meaning: String
+    let pos: String
 }
 
 struct DistractorIndex: Sendable {
@@ -378,8 +387,10 @@ struct DistractorIndex: Sendable {
 
     /// Shuffled option meanings: 1 confusable + 2 same-POS/same-band,
     /// excluding family members and near-synonyms (double-answer guard).
-    func options(for word: Word, count: Int = 3) -> [String] {
-        guard let target = byId[word.id] else { return [word.primaryZH] }
+    func options(for word: Word, count: Int = 3) -> [ChoiceOption] {
+        guard let target = byId[word.id] else {
+            return [ChoiceOption(meaning: word.primaryZH, pos: word.primaryPOS)]
+        }
         var picked: [DistractorEntry] = []
         var pickedIds: Set<String> = [target.id]
         var pickedMeanings: Set<String> = [target.briefMeaning]
@@ -415,7 +426,10 @@ struct DistractorIndex: Sendable {
                 if let c = pool.randomElement(), valid(c) { take(c) }
             }
         }
-        return (picked.map(\.briefMeaning) + [target.briefMeaning]).shuffled()
+        let options = picked.map {
+            ChoiceOption(meaning: $0.briefMeaning, pos: $0.primaryPOS)
+        } + [ChoiceOption(meaning: target.briefMeaning, pos: target.primaryPOS)]
+        return options.shuffled()
     }
 
     private static func meaningOverlap(_ a: Set<String>, _ b: Set<String>) -> Bool {

@@ -55,12 +55,13 @@ final class Store: ObservableObject {
     func word(id: String) -> Word? { wordsByID[id] }
 
     /// Layered distractor options (confusable + same POS/band).
-    func choiceOptions(for word: Word) -> [String] {
+    func choiceOptions(for word: Word) -> [ChoiceOption] {
         let key = book.rawValue
         if distractorCache[key] == nil {
             distractorCache[key] = DistractorIndex(words: bookWords(book))
         }
-        return distractorCache[key]?.options(for: word) ?? [word.primaryZH]
+        return distractorCache[key]?.options(for: word)
+            ?? [ChoiceOption(meaning: word.primaryZH, pos: word.primaryPOS)]
     }
 
     func word(headword: String) -> Word? {

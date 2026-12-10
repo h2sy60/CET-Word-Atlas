@@ -116,28 +116,26 @@ struct WordIllustration: View {
     var height: CGFloat = 220
 
     var body: some View {
-        ZStack {
-            if let url = word.imageURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    case .failure:
+        // No illustration: hide the block entirely instead of showing
+        // a letter-gradient placeholder that clashes with real art.
+        if let url = word.imageURL {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                case .failure:
+                    Color.clear
+                default:
+                    ZStack {
                         placeholder
-                    default:
-                        ZStack {
-                            placeholder
-                            ProgressView()
-                        }
+                        ProgressView()
                     }
                 }
-            } else {
-                placeholder
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 20))
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 
     private var placeholder: some View {
