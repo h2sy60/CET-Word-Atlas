@@ -1,0 +1,111 @@
+import Foundation
+
+/// One vocabulary entry from the bundled cet-words.json.
+/// Short JSON keys keep the bundled file small; see scripts/build_data.py.
+struct Word: Identifiable, Hashable, Codable, Sendable {
+    let id: String
+    let w: String
+    /// 4 = CET-4 word, 6 = CET-6 addition (the CET-6 book contains both).
+    let lv: Int
+    let uk: String
+    let us: String
+    /// Senses as [pos, zh, en] triples.
+    let senses: [[String]]
+    /// Examples as [en, zh] pairs.
+    let examples: [[String]]
+    let col: [String]
+    let fam: [String]
+    let tip: String
+    let cefr: String
+    let cat: String
+    let freq: Int
+    /// word-atlas media id, when this word has illustration/audio upstream.
+    let media: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, w, lv, uk, us, col, fam, tip, cefr, cat, freq, media
+        case senses = "s"
+        case examples = "ex"
+    }
+
+    var headword: String { w }
+    var isCET6Addition: Bool { lv == 6 }
+    var primaryPOS: String { senses.first?.first ?? "" }
+    var primaryZH: String {
+        guard let first = senses.first, first.count > 1 else { return "" }
+        return first[1]
+    }
+    var allZH: String { senses.compactMap { $0.count > 1 ? $0[1] : nil }.joined(separator: "；") }
+
+    private static let mediaBase =
+        "https://raw.githubusercontent.com/designfuchen/word-atlas/main/public/atlas"
+
+    var imageURL: URL? {
+        media.map { URL(string: "\(Self.mediaBase)/img/\($0).webp")! }
+    }
+    var thumbURL: URL? {
+        media.map { URL(string: "\(Self.mediaBase)/thumb/\($0).webp")! }
+    }
+    func audioURL(accent: Accent) -> URL? {
+        media.map { URL(string: "\(Self.mediaBase)/audio/\(accent.rawValue)/\($0).mp3")! }
+    }
+    var exampleAudioURL: URL? {
+        media.map { URL(string: "\(Self.mediaBase)/audio/ex/\($0).mp3")! }
+    }
+}
+
+enum Book: Int, CaseIterable, Codable, Sendable {
+    case cet4 = 4
+    case cet6 = 6
+
+    var title: String { self == .cet4 ? "四级" : "六级" }
+    /// The CET-6 book includes the CET-4 words, as the exam does.
+    func contains(_ word: Word) -> Bool {
+        self == .cet6 || word.lv == 4
+    }
+}
+
+enum Accent: String, CaseIterable, Codable, Sendable {
+    case uk
+    case us
+
+    var title: String { self == .uk ? "英音" : "美音" }
+    var speechLanguage: String { self == .uk ? "en-GB" : "en-US" }
+}
+
+/// FSRS card state for one word.
+struct CardState: Codable, Sendable {
+    var stability: Double
+    var difficulty: Double
+    var due: Date
+    var lastReview: Date?
+    var reps: Int
+    var lapses: Int
+    var firstSeen: Date
+
+    /// Long-term memory: stability of three weeks or more.
+    var isMastered: Bool { stability >= 21 && reps >= 3 }
+}
+
+struct DailyLog: Codable, Sendable {
+    var newCount: Int = 0
+    var reviewCount: Int = 0
+    var practiceTotal: Int = 0
+    var practiceCorrect: Int = 0
+
+    var activity: Int { newCount + reviewCount + practiceTotal }
+}
+
+struct Settings: Codable, Sendable {
+    var book: Book = .cet4
+    var dailyNew: Int = 20
+    var accent: Accent = .uk
+    /// FSRS target retention, 0.80...0.97.
+    var retention: Double = 0.90
+}
+
+struct ProgressData: Codable, Sendable {
+    var cards: [String: CardState] = [:]
+    var daily: [String: DailyLog] = [:]
+    var settings: Settings = Settings()
+}

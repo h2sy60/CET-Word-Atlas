@@ -1,0 +1,96 @@
+# 四六级词图 · CET Word Atlas
+
+把单词变成画面，让复习有迹可循。
+
+一款面向大学英语四级 / 六级的 iOS 背词应用，参照开源项目
+[词光 · Word Atlas](https://github.com/designfuchen/word-atlas) 的学习方式
+（插画词卡、英美发音、例句、间隔复习、星图进度）重新实现：
+全程 Swift 6 + SwiftUI，iOS 26 Liquid Glass（液态玻璃）设计，零第三方依赖。
+
+## 功能
+
+- **今日**：四级 / 六级词书切换、待复习与今日新词配额、已学进度环、
+  已掌握数、连续学习天数、近 90 天学习热力图。
+- **学习 / 复习**：插画词卡（远程加载）、英音 / 美音发音、点开显示
+  释义 / 例句 / 搭配 / 词族 / 提示；四档评分（忘记 / 困难 / 记得 / 简单）
+  带下次间隔预览，FSRS 间隔复习调度（本地实现的 FSRS-5 默认权重算法，
+  与参考项目所用 ts-fsrs 同模型，学习步简化为单步 10 分钟）。
+  队列为到期复习优先 + 每日新词配额，忘记的卡会在本轮稍后重现。
+- **练习**：看义选词、听音选词、拼写输入三种练习，计入当日统计。
+- **词库**：英文 / 中文释义搜索，四级 / 六级新增 / 学习中 / 已掌握筛选，
+  词条详情含发音与例句朗读、学习状态。
+- **我的**：每日新词数、默认口音、目标记忆率、进度统计、
+  导出 / 导入进度 JSON、重置进度、数据来源与许可署名。
+
+进度只保存在本机（Application Support 下的 JSON），无需账号。
+没有录音的词条用系统语音合成（en-GB / en-US）朗读兜底。
+
+## 词库构成
+
+| 词书 | 词数 |
+| --- | --- |
+| 四级 | 4025 |
+| 六级（含四级） | 5278（其中六级新增 1253） |
+
+- 词表以 [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)
+  的《全国大学英语四、六级考试大纲（2016 年修订版）》5278 词为准。
+- 其中 4164 词（四级 3413、六级新增 751）与 word-atlas 词条匹配，
+  复用其释义、例句、搭配、词族、提示，插画与英美录音在线加载；
+  未匹配的词条使用 CET 词表的释义、英式音标与例句，发音走系统合成。
+- 学习顺序：先四级后六级新增，组内按 CEFR 等级、再按考试词频降序。
+- 内置词库文件 `CETWordAtlas/Resources/cet-words.json`（约 4.1 MB）由
+  `scripts/build_data.py` 生成，可重跑：
+
+  ```bash
+  # 默认假设两个源仓库克隆在本仓库同级目录：
+  #   ../CETVocabulary/cet_full_list.json
+  #   ../word-atlas-ref/data/word-atlas.json
+  python3 scripts/build_data.py
+  # 或显式指定路径
+  python3 scripts/build_data.py --cet <cet_full_list.json> --atlas <word-atlas.json>
+  ```
+
+## 构建与 IPA
+
+需要 iOS 26 / Xcode 26（Liquid Glass API）。
+
+本地构建前先生成 App 图标（仓库不含二进制文件，图标由脚本程序化生成）：
+
+```bash
+python3 -m pip install pillow
+python3 scripts/make_icon.py
+open CETWordAtlas.xcodeproj
+```
+
+GitHub Actions：
+
+- push 到 `main` 或手动触发 `ios-unsigned-ipa.yml`，在 macos-26 上用
+  Xcode 26 未签名构建，产出 `CET-Word-Atlas-unsigned.ipa` 构件（保留 90 天）。
+- 推 `v*` tag 触发 `release.yml`，把未签名 IPA 传到对应 Release。
+
+IPA 未签名，安装需要自签工具（如 AltStore、SideStore 等）。
+
+## 数据来源与许可
+
+- 应用代码：MIT License，见 [LICENSE](LICENSE)。
+- 词条内容、插画与录音：来自
+  [designfuchen/word-atlas](https://github.com/designfuchen/word-atlas)，
+  按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用，
+  署名 **Word Atlas contributors（词光）**。插画与录音通过该仓库的
+  raw 链接在线加载，不打包进应用。
+- 四六级词表数据：来自
+  [exam-data/CETVocabulary](https://github.com/exam-data/CETVocabulary)，
+  按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+  使用：**非商业**、相同方式共享。内置的 `cet-words.json` 是两份数据的
+  合并衍生文件，分发时请同时遵守上述两份许可并保留署名，详见
+  [NOTICE.md](NOTICE.md)。
+
+释义与例句未经逐条人工审校，可能存在错误。本应用不是官方词表，
+与四六级考试主办方无关，不承诺提分。
+
+## 致谢
+
+- [词光 · Word Atlas](https://github.com/designfuchen/word-atlas) ——
+  学习方式、词条数据、插画与录音。
+- [CETVocabulary](https://github.com/exam-data/CETVocabulary) ——
+  四六级大纲词表与词频数据。

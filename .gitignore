@@ -1,0 +1,14 @@
+# Generated app icon (run scripts/make_icon.py before building)
+CETWordAtlas/Assets.xcassets/AppIcon.appiconset/icon-*.png
+
+# Build products
+build/
+Payload/
+*.ipa
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# macOS / Python
+.DS_Store
+__pycache__/
