@@ -59,7 +59,8 @@ def main() -> None:
     args = parser.parse_args()
 
     words = json.loads(WORDS.read_text(encoding="utf-8"))
-    media_ids = [w["media"] for w in words if w.get("media")]
+    # march/March share one media id: download each file once.
+    media_ids = sorted({w["media"] for w in words if w.get("media")})
     if args.limit:
         media_ids = media_ids[:args.limit]
 

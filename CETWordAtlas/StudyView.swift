@@ -1,20 +1,49 @@
 import SwiftUI
 
+/// Immersive study session, modeled on 不背单词's flow:
+/// self-rate -> choose meaning -> recall from Chinese, in groups with a
+/// spelling test after each group. Swipe the front card left/right to
+/// peek at examples / word family.
 struct StudyView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var speech: SpeechService
 
+    private enum Stage {
+        case front        // self-rate 认识 / 模糊 / 不认识
+        case choice       // choose the Chinese meaning
+        case recall       // see Chinese, recall English
+        case detail       // full entry + FSRS grade
+        case spelling     // group spelling test
+    }
+
+    private enum Peek { case none, examples, family }
+
     @State private var queue: [Word] = []
     @State private var index = 0
-    @State private var revealed = false
+    @State private var stage: Stage = .front
+    @State private var peek: Peek = .none
+    @State private var options: [String] = []
+    @State private var pickedOption: String?
+    @State private var recallRevealed = false
     @State private var finishedCount = 0
     @State private var requeued: [String: Int] = [:]
     @State private var started = false
 
+    // Group spelling test state
+    @State private var groupWords: [Word] = []
+    @State private var spellingQueue: [Word] = []
+    @State private var spellingIndex = 0
+    @State private var spellingInput = ""
+    @State private var spellingResult: Bool?
+    @State private var spellingWrong: [Word] = []
+    @State private var spellingSecondPass = false
+
     var body: some View {
         NavigationStack {
             Group {
-                if let word = currentWord {
+                if stage == .spelling {
+                    spellingView
+                } else if let word = currentWord {
                     sessionView(word: word)
                 } else {
                     emptyView
@@ -40,9 +69,11 @@ struct StudyView: View {
     private func restart() {
         queue = store.todayQueue(book: store.book)
         index = 0
-        revealed = false
+        stage = .front
+        peek = .none
         finishedCount = 0
         requeued = [:]
+        groupWords = []
     }
 
     private var emptyView: some View {
@@ -55,6 +86,7 @@ struct StudyView: View {
             Text("到期复习和今日新词都处理完了。\n可以去练习，或在「我的」里调高每日新词数。")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
+            ReportShareButton()
             Button("重新检查队列") { restart() }
                 .buttonStyle(.glassProminent)
         }
@@ -76,44 +108,216 @@ struct StudyView: View {
                 }
                 ProgressView(value: Double(index), total: Double(max(1, queue.count)))
 
-                if revealed {
+                switch stage {
+                case .front: frontCard(word: word)
+                case .choice: choiceCard(word: word)
+                case .recall: recallCard(word: word)
+                case .detail:
                     WordDetailView(word: word)
                         .padding(18)
                         .glassCard()
                     gradeButtons(word: word)
-                } else {
-                    frontCard(word: word)
+                case .spelling: EmptyView()
                 }
             }
             .padding(20)
         }
     }
 
+    // MARK: - Stage 1: self-rate
+
     private func frontCard(word: Word) -> some View {
         VStack(spacing: 16) {
             WordIllustration(word: word, height: 240)
-            Text(word.headword)
-                .font(.system(size: 42, weight: .bold, design: .rounded))
+            HStack(spacing: 10) {
+                Text(word.headword)
+                    .font(.system(size: 42, weight: .bold, design: .rounded))
+                FreqBadge(word: word)
+            }
             PronunciationRow(word: word)
-            Text("先想一想它的意思，再点开核对")
+            Text("先想一想它的意思，左右滑看例句 / 词族")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Button {
-                withAnimation(.spring(duration: 0.35)) { revealed = true }
-            } label: {
-                Label("显示释义", systemImage: "eye.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            peekPanel(word: word)
+            HStack(spacing: 12) {
+                rateButton("不认识", tint: .red) { stage = .detail }
+                rateButton("模糊", tint: .orange) { stage = .detail }
+                rateButton("认识", tint: .green) { startChoice(word: word) }
             }
-            .buttonStyle(.glassProminent)
         }
         .padding(18)
         .glassCard()
+        .gesture(
+            DragGesture(minimumDistance: 40)
+                .onEnded { value in
+                    if value.translation.width < -60 {
+                        peek = peek == .examples ? .none : .examples
+                    } else if value.translation.width > 60 {
+                        peek = peek == .family ? .none : .family
+                    }
+                }
+        )
         .onAppear {
             speech.play(word: word, accent: store.settings.accent)
         }
     }
+
+    @ViewBuilder
+    private func peekPanel(word: Word) -> some View {
+        switch peek {
+        case .none:
+            EmptyView()
+        case .examples:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("例句").font(.headline)
+                ForEach(Array(word.examples.prefix(2).enumerated()), id: \.offset) { _, ex in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ex.first ?? "")
+                        if ex.count > 1, !ex[1].isEmpty {
+                            Text(ex[1]).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .glassCard(cornerRadius: 16)
+        case .family:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("搭配 · 词族").font(.headline)
+                if word.col.isEmpty && word.fam.isEmpty {
+                    Text("暂无").foregroundStyle(.secondary)
+                }
+                ForEach(word.col.prefix(3), id: \.self) { Text($0).font(.subheadline) }
+                ForEach(word.fam.prefix(4), id: \.self) { Text($0).font(.subheadline) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .glassCard(cornerRadius: 16)
+        }
+    }
+
+    private func rateButton(
+        _ title: String, tint: Color, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.glass)
+        .tint(tint)
+    }
+
+    // MARK: - Stage 2: choose meaning
+
+    private func startChoice(word: Word) {
+        var distractors: [String] = []
+        var seen: Set<String> = [word.primaryZH]
+        let pool = store.bookWords(store.book)
+        var attempts = 0
+        while distractors.count < 3, attempts < 60 {
+            attempts += 1
+            guard let candidate = pool.randomElement() else { break }
+            if seen.insert(candidate.primaryZH).inserted,
+               !candidate.primaryZH.isEmpty {
+                distractors.append(candidate.primaryZH)
+            }
+        }
+        options = (distractors + [word.primaryZH]).shuffled()
+        pickedOption = nil
+        stage = .choice
+    }
+
+    private func choiceCard(word: Word) -> some View {
+        VStack(spacing: 16) {
+            Text(word.headword)
+                .font(.system(size: 36, weight: .bold, design: .rounded))
+            PronunciationRow(word: word)
+            Text("选出它的意思").foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        pickOption(option, word: word)
+                    } label: {
+                        HStack {
+                            Text(option).font(.headline)
+                            Spacer()
+                            if let pickedOption {
+                                if option == word.primaryZH {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(.green)
+                                } else if option == pickedOption {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.red)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(pickedOption != nil)
+                }
+            }
+            if let pickedOption {
+                Button(pickedOption == word.primaryZH ? "下一步：想英文" : "看详情") {
+                    if pickedOption == word.primaryZH {
+                        recallRevealed = false
+                        stage = .recall
+                    } else {
+                        stage = .detail
+                    }
+                }
+                .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    private func pickOption(_ option: String, word: Word) {
+        guard pickedOption == nil else { return }
+        pickedOption = option
+        store.recordPractice(correct: option == word.primaryZH)
+    }
+
+    // MARK: - Stage 3: recall from Chinese
+
+    private func recallCard(word: Word) -> some View {
+        VStack(spacing: 16) {
+            Text(word.primaryZH)
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
+            if !word.primaryPOS.isEmpty {
+                Text(word.primaryPOS).italic().foregroundStyle(.teal)
+            }
+            if recallRevealed {
+                Text(word.headword)
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                PronunciationRow(word: word)
+                gradeButtons(word: word)
+            } else {
+                Text("在心里拼出这个英文单词")
+                    .foregroundStyle(.secondary)
+                Button {
+                    withAnimation(.spring(duration: 0.35)) { recallRevealed = true }
+                    speech.play(word: word, accent: store.settings.accent)
+                } label: {
+                    Label("显示英文", systemImage: "eye.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    // MARK: - Grading + grouping
 
     private func gradeButtons(word: Word) -> some View {
         GlassEffectContainer(spacing: 10) {
@@ -157,14 +361,116 @@ struct StudyView: View {
     private func apply(grade: Grade, word: Word) {
         store.grade(word: word, grade: grade)
         finishedCount += 1
+        if !groupWords.contains(where: { $0.id == word.id }) {
+            groupWords.append(word)
+        }
         if grade == .again, (requeued[word.id] ?? 0) < 2 {
-            // Bring forgotten cards back later in this session.
             requeued[word.id] = (requeued[word.id] ?? 0) + 1
             queue.append(word)
         }
+        let groupFull = groupWords.count >= max(1, store.settings.groupSize)
+        let queueDone = index + 1 >= queue.count
         withAnimation(.spring(duration: 0.35)) {
-            revealed = false
+            peek = .none
             index += 1
+            if groupFull || queueDone, !groupWords.isEmpty {
+                startSpelling()
+            } else {
+                stage = .front
+            }
+        }
+    }
+
+    // MARK: - Group spelling test
+
+    private func startSpelling() {
+        spellingQueue = groupWords.shuffled()
+        groupWords = []
+        spellingIndex = 0
+        spellingInput = ""
+        spellingResult = nil
+        spellingWrong = []
+        spellingSecondPass = false
+        stage = .spelling
+    }
+
+    private var spellingView: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if spellingIndex < spellingQueue.count {
+                    let word = spellingQueue[spellingIndex]
+                    Text("组后拼写 \(spellingIndex + 1) / \(spellingQueue.count)"
+                        + (spellingSecondPass ? "（错词回炉）" : ""))
+                        .font(.subheadline.weight(.semibold))
+                    VStack(spacing: 14) {
+                        Text(word.primaryZH)
+                            .font(.title2.bold())
+                            .multilineTextAlignment(.center)
+                        if !word.uk.isEmpty {
+                            Text(word.uk).foregroundStyle(.secondary)
+                        }
+                        Button {
+                            speech.play(word: word, accent: store.settings.accent)
+                        } label: {
+                            Label("听发音", systemImage: "speaker.wave.3.fill")
+                        }
+                        .buttonStyle(.glass)
+                        TextField("拼写这个单词", text: $spellingInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.center)
+                            .font(.title3)
+                            .padding(12)
+                            .glassCard(cornerRadius: 16)
+                            .disabled(spellingResult != nil)
+                        if let spellingResult {
+                            Text(spellingResult
+                                ? "拼对了" : "正确拼写：\(word.headword)")
+                                .font(.headline)
+                                .foregroundStyle(spellingResult ? .green : .red)
+                            Button("下一词") { advanceSpelling() }
+                                .buttonStyle(.glassProminent)
+                        } else {
+                            Button("检查") { checkSpelling(word) }
+                                .buttonStyle(.glassProminent)
+                                .disabled(spellingInput
+                                    .trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .glassCard()
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func checkSpelling(_ word: Word) {
+        let answer = spellingInput
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let correct = answer == word.headword.lowercased()
+        spellingResult = correct
+        store.recordPractice(correct: correct)
+        if !correct, !spellingSecondPass {
+            spellingWrong.append(word)
+        }
+    }
+
+    private func advanceSpelling() {
+        spellingInput = ""
+        spellingResult = nil
+        spellingIndex += 1
+        if spellingIndex >= spellingQueue.count {
+            if !spellingSecondPass, !spellingWrong.isEmpty {
+                spellingQueue = spellingWrong
+                spellingWrong = []
+                spellingIndex = 0
+                spellingSecondPass = true
+            } else {
+                stage = .front
+            }
         }
     }
 }

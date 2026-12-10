@@ -90,6 +90,7 @@ struct LibraryView: View {
                 HStack(spacing: 6) {
                     Text(word.headword).font(.headline)
                     LevelBadge(word: word)
+                    FreqBadge(word: word)
                 }
                 Text(word.primaryZH)
                     .font(.subheadline)

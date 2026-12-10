@@ -7,6 +7,18 @@ struct ProfileView: View {
     @State private var showImporter = false
     @State private var showResetConfirm = false
     @State private var message: String?
+    @State private var showCustomImport = false
+    @State private var customText = ""
+    @State private var updateState: UpdateState = .idle
+
+    private enum UpdateState: Equatable {
+        case idle
+        case checking
+        case latest
+        case noRelease
+        case available(String, URL)
+        case failed(String)
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,6 +39,34 @@ struct ProfileView: View {
                 allowedContentTypes: [.json]
             ) { result in
                 handleImport(result)
+            }
+            .sheet(isPresented: $showCustomImport) {
+                NavigationStack {
+                    VStack(spacing: 16) {
+                        Text("粘贴单词列表（空格、逗号或换行分隔），命中的词会加入生词本。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        TextEditor(text: $customText)
+                            .frame(minHeight: 220)
+                            .padding(8)
+                            .glassCard(cornerRadius: 16)
+                        Button("导入") {
+                            let result = store.importCustomWords(customText)
+                            showCustomImport = false
+                            message = "导入完成：\(result.matched)/\(result.total) 个词命中并加入生词本"
+                            customText = ""
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(customText.trimmingCharacters(
+                            in: .whitespacesAndNewlines).isEmpty)
+                        Spacer()
+                    }
+                    .padding(20)
+                    .appBackground()
+                    .navigationTitle("自定义导入")
+                    .toolbarBackground(.hidden, for: .navigationBar)
+                }
             }
             .alert("重置进度", isPresented: $showResetConfirm) {
                 Button("取消", role: .cancel) {}
@@ -59,6 +99,18 @@ struct ProfileView: View {
                 ),
                 in: 0...100, step: 5
             )
+            Stepper(
+                "每组词数：\(store.settings.groupSize)",
+                value: Binding(
+                    get: { store.settings.groupSize },
+                    set: { value in store.updateSettings { $0.groupSize = value } }
+                ),
+                in: 5...30, step: 5
+            )
+            Toggle("高频词优先学", isOn: Binding(
+                get: { store.settings.freqFirst },
+                set: { value in store.updateSettings { $0.freqFirst = value } }
+            ))
             HStack {
                 Text("默认口音")
                 Spacer()
@@ -143,6 +195,14 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.glass)
             }
+            Button {
+                showCustomImport = true
+            } label: {
+                Label("自定义导入单词（进生词本）", systemImage: "text.badge.plus")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.glass)
             Button(role: .destructive) {
                 showResetConfirm = true
             } label: {
@@ -189,20 +249,98 @@ struct ProfileView: View {
     }
 
     private var aboutCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("数据来源与许可").font(.headline)
-            Text("词条结构、插画与录音来自开源项目「词光 · Word Atlas」（designfuchen/word-atlas），数据按 CC BY 4.0 使用，署名 Word Atlas contributors（词光）；插画与英美发音已内置，例句朗读在线加载。")
-            Text("四六级词表来自 exam-data/CETVocabulary（《全国大学英语四、六级考试大纲（2016 年修订版）》5278 词），数据按 CC BY-NC-SA 4.0 使用（非商业、相同方式共享）。")
-            Text("间隔复习为本地实现的 FSRS-5 算法（默认权重），与参考项目所用 ts-fsrs 同模型，学习步简化为单步。")
-            Text("释义与例句未经逐条人工审校，可能存在错误；本应用与四六级考试主办方无关。")
-                .foregroundStyle(.secondary)
-            Link("word-atlas 仓库",
-                 destination: URL(string: "https://github.com/designfuchen/word-atlas")!)
-            Link("CETVocabulary 仓库",
-                 destination: URL(string: "https://github.com/exam-data/CETVocabulary")!)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("关于").font(.headline)
+            statRow("应用", "上岸计划")
+            statRow("作者", "h2sy60")
+            statRow("版本", appVersion)
+            Link(destination: URL(
+                string: "https://github.com/h2sy60/CET-Word-Atlas")!) {
+                Label("GitHub 仓库", systemImage: "link")
+            }
+            Button {
+                Task { await checkForUpdate() }
+            } label: {
+                HStack {
+                    if updateState == .checking {
+                        ProgressView()
+                    }
+                    Label(updateState == .checking ? "正在检测…" : "检测更新",
+                          systemImage: "arrow.triangle.2.circlepath")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.glass)
+            .disabled(updateState == .checking)
+            updateStatusView
         }
         .font(.subheadline)
         .padding(18)
         .glassCard()
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+
+    @ViewBuilder
+    private var updateStatusView: some View {
+        switch updateState {
+        case .idle, .checking:
+            EmptyView()
+        case .latest:
+            Text("已是最新版本").foregroundStyle(.green)
+        case .noRelease:
+            Text("仓库暂无发布版，当前为最新构建").foregroundStyle(.secondary)
+        case .available(let tag, let url):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("发现新版本 \(tag)").foregroundStyle(.orange)
+                Link("前往下载", destination: url)
+            }
+        case .failed(let reason):
+            Text("检测失败：\(reason)").foregroundStyle(.red)
+        }
+    }
+
+    private func checkForUpdate() async {
+        updateState = .checking
+        let url = URL(string:
+            "https://api.github.com/repos/h2sy60/CET-Word-Atlas/releases/latest")!
+        do {
+            var request = URLRequest(url: url)
+            request.setValue("application/vnd.github+json",
+                             forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 404 {
+                updateState = .noRelease
+                return
+            }
+            guard status == 200 else {
+                updateState = .failed("HTTP \(status)")
+                return
+            }
+            struct Release: Decodable {
+                let tag_name: String
+                let html_url: String
+            }
+            let release = try JSONDecoder().decode(Release.self, from: data)
+            let latest = release.tag_name
+                .trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+            let current = Bundle.main.infoDictionary?[
+                "CFBundleShortVersionString"] as? String ?? "0"
+            if latest.compare(current, options: .numeric) == .orderedDescending,
+               let page = URL(string: release.html_url) {
+                updateState = .available(release.tag_name, page)
+            } else {
+                updateState = .latest
+            }
+        } catch {
+            updateState = .failed(error.localizedDescription)
+        }
     }
 }

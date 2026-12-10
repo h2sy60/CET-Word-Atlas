@@ -37,6 +37,13 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
     }
     var allZH: String { senses.compactMap { $0.count > 1 ? $0[1] : nil }.joined(separator: "；") }
 
+    /// Exam-frequency tier from the bundled frequency field.
+    var freqTier: String? {
+        if freq >= 500 { return "高频" }
+        if freq >= 100 { return "常用" }
+        return nil
+    }
+
     private static let mediaBase =
         "https://raw.githubusercontent.com/designfuchen/word-atlas/main/public/atlas"
 
@@ -114,6 +121,26 @@ struct Settings: Codable, Sendable {
     var accent: Accent = .uk
     /// FSRS target retention, 0.80...0.97.
     var retention: Double = 0.90
+    /// Words per study group before the spelling test.
+    var groupSize: Int = 10
+    /// Learn high-frequency words first.
+    var freqFirst: Bool = false
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case book, dailyNew, accent, retention, groupSize, freqFirst
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        book = try c.decodeIfPresent(Book.self, forKey: .book) ?? .cet4
+        dailyNew = try c.decodeIfPresent(Int.self, forKey: .dailyNew) ?? 20
+        accent = try c.decodeIfPresent(Accent.self, forKey: .accent) ?? .uk
+        retention = try c.decodeIfPresent(Double.self, forKey: .retention) ?? 0.90
+        groupSize = try c.decodeIfPresent(Int.self, forKey: .groupSize) ?? 10
+        freqFirst = try c.decodeIfPresent(Bool.self, forKey: .freqFirst) ?? false
+    }
 }
 
 struct ProgressData: Codable, Sendable {

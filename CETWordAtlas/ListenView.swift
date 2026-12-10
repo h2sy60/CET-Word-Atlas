@@ -18,8 +18,23 @@ private final class ListenDelegate: NSObject, AVAudioPlayerDelegate,
     ) { onFinish?() }
 }
 
-/// 随身听 player: for each word, pronunciation -> Chinese meaning ->
-/// example sentence, with lock-screen controls and background audio.
+enum ListenMode: String, CaseIterable {
+    case basic = "基础"
+    case advanced = "进阶"
+    case fast = "速刷"
+    case dictation = "听写"
+
+    var hint: String {
+        switch self {
+        case .basic: return "发音 → 中文释义"
+        case .advanced: return "发音 → 中文释义 → 例句"
+        case .fast: return "只播发音，快速过词"
+        case .dictation: return "发音 → 停顿默写 → 中文释义"
+        }
+    }
+}
+
+/// 随身听 player with lock-screen controls and background audio.
 @MainActor
 final class ListenPlayer: ObservableObject {
     @Published private(set) var queue: [Word] = []
@@ -27,6 +42,7 @@ final class ListenPlayer: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var isFinished = false
     @Published var repeatAll = false
+    @Published var mode: ListenMode = .advanced
 
     private enum Step { case pronunciation, meaning, example }
     private var step: Step = .pronunciation
@@ -174,8 +190,33 @@ final class ListenPlayer: ObservableObject {
     private func stepFinished() {
         guard isPlaying else { return }
         switch step {
-        case .pronunciation: step = .meaning
-        case .meaning: step = .example
+        case .pronunciation:
+            switch mode {
+            case .fast:
+                step = .example
+                stepFinished()
+                return
+            case .dictation:
+                step = .meaning
+                let gen = generation
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    if gen == generation, isPlaying, step == .meaning {
+                        startStep()
+                    }
+                }
+                return
+            case .basic, .advanced:
+                step = .meaning
+            }
+        case .meaning:
+            if mode == .advanced {
+                step = .example
+            } else {
+                step = .example
+                stepFinished()
+                return
+            }
         case .example:
             step = .pronunciation
             if index + 1 < queue.count {
@@ -225,6 +266,15 @@ struct ListenView: View {
                 .glassCard(cornerRadius: 18)
                 .onChange(of: source) { _, _ in reload() }
 
+                Picker("播放模式", selection: $player.mode) {
+                    ForEach(ListenMode.allCases, id: \.self) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(6)
+                .glassCard(cornerRadius: 18)
+
                 if let word = player.current {
                     VStack(spacing: 14) {
                         WordIllustration(word: word, height: 200)
@@ -269,7 +319,7 @@ struct ListenView: View {
 
                     Text(player.isFinished
                         ? "这一组听完了，点播放再来一遍"
-                        : "每词顺序：发音 → 中文释义 → 例句，锁屏也能听")
+                        : "\(player.mode.rawValue)模式：\(player.mode.hint)，锁屏也能听")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {

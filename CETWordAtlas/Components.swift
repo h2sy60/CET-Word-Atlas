@@ -63,6 +63,24 @@ struct LevelBadge: View {
     }
 }
 
+struct FreqBadge: View {
+    let word: Word
+
+    var body: some View {
+        if let tier = word.freqTier {
+            Text(tier)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .glassEffect(
+                    .regular.tint(tier == "高频"
+                        ? .red.opacity(0.35) : .yellow.opacity(0.30)),
+                    in: Capsule()
+                )
+        }
+    }
+}
+
 struct PronunciationRow: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var speech: SpeechService
@@ -137,8 +155,8 @@ struct WordIllustration: View {
     }
 }
 
-/// Full word entry: illustration, pronunciation, senses, examples,
-/// collocations, word family and tip. Used by study cards and library detail.
+/// Full word entry with segmented sections （释义 / 例句 / 搭配词族 / 笔记）.
+/// Used by study cards and library detail.
 struct WordDetailView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var speech: SpeechService
@@ -146,6 +164,14 @@ struct WordDetailView: View {
     var showsIllustration: Bool = true
     @State private var noteText = ""
     @State private var noteLoadedFor: String?
+    @State private var section: Section = .senses
+
+    private enum Section: String, CaseIterable {
+        case senses = "释义"
+        case examples = "例句"
+        case phrases = "搭配·词族"
+        case note = "笔记"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -156,6 +182,7 @@ struct WordDetailView: View {
                 Text(word.headword)
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                 LevelBadge(word: word)
+                FreqBadge(word: word)
                 if !word.cefr.isEmpty {
                     Text(word.cefr)
                         .font(.caption.weight(.semibold))
@@ -176,55 +203,44 @@ struct WordDetailView: View {
                 .accessibilityLabel(store.isFavorite(word) ? "移出生词本" : "加入生词本")
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(word.senses.enumerated()), id: \.offset) { _, sense in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            if let pos = sense.first, !pos.isEmpty {
-                                Text(pos).italic().foregroundStyle(.teal)
-                            }
-                            Text(sense.count > 1 ? sense[1] : "")
-                                .font(.title3.weight(.medium))
-                        }
-                        if sense.count > 2, !sense[2].isEmpty {
-                            Text(sense[2]).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
+            Picker("词条分区", selection: $section) {
+                ForEach(Section.allCases, id: \.self) { item in
+                    Text(item.rawValue).tag(item)
                 }
             }
+            .pickerStyle(.segmented)
 
-            if !word.examples.isEmpty {
-                Divider()
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("例句").font(.headline)
-                        Spacer()
-                        Button {
-                            speech.playExample(word: word, accent: store.settings.accent)
-                        } label: {
-                            Label("朗读", systemImage: "play.circle.fill")
-                                .font(.subheadline)
+            switch section {
+            case .senses: sensesSection
+            case .examples: examplesSection
+            case .phrases: phrasesSection
+            case .note: noteSection
+            }
+
+            if !word.cat.isEmpty {
+                Text("分类：\(word.cat)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task(id: word.id) { loadNote() }
+    }
+
+    private var sensesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(word.senses.enumerated()), id: \.offset) { _, sense in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if let pos = sense.first, !pos.isEmpty {
+                            Text(pos).italic().foregroundStyle(.teal)
                         }
-                        .buttonStyle(.glass)
+                        Text(sense.count > 1 ? sense[1] : "")
+                            .font(.title3.weight(.medium))
                     }
-                    ForEach(Array(word.examples.enumerated()), id: \.offset) { _, example in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(example.first ?? "")
-                            if example.count > 1, !example[1].isEmpty {
-                                Text(example[1])
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                    if sense.count > 2, !sense[2].isEmpty {
+                        Text(sense[2]).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-            }
-
-            if !word.col.isEmpty {
-                chipSection(title: "搭配", items: word.col)
-            }
-            if !word.fam.isEmpty {
-                chipSection(title: "词族", items: word.fam)
             }
             if !word.tip.isEmpty {
                 HStack(alignment: .top, spacing: 8) {
@@ -235,25 +251,107 @@ struct WordDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassCard(cornerRadius: 16, tint: .yellow.opacity(0.18))
             }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("我的助记").font(.headline)
-                TextField("写一句自己的记忆钩子…", text: $noteText, axis: .vertical)
-                    .lineLimit(2...4)
-                    .padding(12)
-                    .glassCard(cornerRadius: 16)
-                    .onChange(of: noteText) { _, newValue in
-                        if noteLoadedFor == word.id {
-                            store.setNote(newValue, for: word)
+        }
+    }
+
+    private var examplesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if word.examples.isEmpty {
+                Text("暂无例句").foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Text("例句").font(.headline)
+                    Spacer()
+                    Button {
+                        speech.playExample(word: word, accent: store.settings.accent)
+                    } label: {
+                        Label("朗读", systemImage: "play.circle.fill")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.glass)
+                }
+                ForEach(Array(word.examples.enumerated()), id: \.offset) { _, example in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(example.first ?? "")
+                        if example.count > 1, !example[1].isEmpty {
+                            Text(example[1])
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
                     }
-            }
-            if !word.cat.isEmpty {
-                Text("分类：\(word.cat)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                }
             }
         }
-        .task(id: word.id) { loadNote() }
+    }
+
+    private var phrasesSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !word.col.isEmpty {
+                chipSection(title: "搭配", items: word.col)
+            }
+            if !word.fam.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("词族（点词跳转）").font(.headline)
+                    FlowLayout(spacing: 8) {
+                        ForEach(word.fam, id: \.self) { item in
+                            familyChip(item)
+                        }
+                    }
+                }
+            }
+            if word.col.isEmpty && word.fam.isEmpty {
+                Text("暂无搭配与词族").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func familyChip(_ item: String) -> some View {
+        let name = item.split(separator: " ").first.map(String.init) ?? item
+        if let target = store.word(headword: name), target.id != word.id {
+            NavigationLink {
+                ScrollView {
+                    WordDetailView(word: target).padding(20)
+                }
+                .appBackground()
+                .navigationTitle(target.headword)
+                .toolbarBackground(.hidden, for: .navigationBar)
+            } label: {
+                chipLabel(item, tappable: true)
+            }
+            .buttonStyle(.plain)
+        } else {
+            chipLabel(item, tappable: false)
+        }
+    }
+
+    private func chipLabel(_ item: String, tappable: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(item).font(.subheadline)
+            if tappable {
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.teal)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .glassEffect(.regular, in: Capsule())
+    }
+
+    private var noteSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("我的助记").font(.headline)
+            TextField("写一句自己的记忆钩子…", text: $noteText, axis: .vertical)
+                .lineLimit(2...4)
+                .padding(12)
+                .glassCard(cornerRadius: 16)
+                .onChange(of: noteText) { _, newValue in
+                    if noteLoadedFor == word.id {
+                        store.setNote(newValue, for: word)
+                    }
+                }
+        }
     }
 
     private func loadNote() {
@@ -273,6 +371,84 @@ struct WordDetailView: View {
                         .glassEffect(.regular, in: Capsule())
                 }
             }
+        }
+    }
+}
+
+/// Shareable study report card （成绩单）, rendered to a PNG.
+struct ReportShareButton: View {
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        if let url = renderedReportURL() {
+            ShareLink(item: url) {
+                Label("分享成绩单", systemImage: "square.and.arrow.up.on.square")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.glass)
+        }
+    }
+
+    @MainActor
+    private func renderedReportURL() -> URL? {
+        let renderer = ImageRenderer(content: reportCard)
+        renderer.scale = 3
+        guard let image = renderer.uiImage,
+              let data = image.pngData() else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("shangan-report.png")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private var reportCard: some View {
+        let daily = store.dailyWord(book: store.book)
+        return VStack(spacing: 18) {
+            Text("上岸计划")
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+            Text(Store.dayKey(Date()))
+                .foregroundStyle(.secondary)
+            if let daily {
+                VStack(spacing: 6) {
+                    Text(daily.headword)
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(.teal)
+                    Text(daily.primaryZH)
+                }
+            }
+            Divider()
+            HStack(spacing: 28) {
+                reportStat("连续学习", "\(store.streak()) 天")
+                reportStat("已学", "\(store.learnedCount(book: store.book))")
+                reportStat("已掌握", "\(store.masteredCount(book: store.book))")
+            }
+            Text("今日新词 \(store.todayLog().newCount) · 复习 \(store.todayLog().reviewCount) · 练习 \(store.todayLog().practiceCorrect)/\(store.todayLog().practiceTotal)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(36)
+        .frame(width: 420)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.04, green: 0.05, blue: 0.16),
+                    Color(red: 0.10, green: 0.08, blue: 0.30),
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+        .foregroundStyle(.white)
+    }
+
+    private func reportStat(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.title2.bold())
+            Text(title).font(.caption).foregroundStyle(.secondary)
         }
     }
 }

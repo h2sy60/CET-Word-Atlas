@@ -8,12 +8,13 @@ struct TodayView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    header
+                    dailyWallpaper
                     bookPicker
                     progressCard
                     statsRow
                     startButtons
                     featureButtons
+                    ReportShareButton()
                     heatmapCard
                 }
                 .padding(20)
@@ -24,16 +25,47 @@ struct TodayView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("把单词变成画面，让复习有迹可循")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+    /// 每日壁纸 + 每日一词， modeled on 不背单词's home screen.
+    @ViewBuilder
+    private var dailyWallpaper: some View {
+        if let daily = store.dailyWord(book: store.book) {
+            NavigationLink {
+                ScrollView {
+                    WordDetailView(word: daily).padding(20)
+                }
+                .appBackground()
+                .navigationTitle(daily.headword)
+                .toolbarBackground(.hidden, for: .navigationBar)
+            } label: {
+                ZStack(alignment: .bottomLeading) {
+                    WordIllustration(word: daily, height: 230)
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.72)],
+                        startPoint: .center, endPoint: .bottom)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("每日一词 · \(Store.dayKey(Date()))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                        HStack(spacing: 10) {
+                            Text(daily.headword)
+                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                            FreqBadge(word: daily)
+                        }
+                        Text(daily.primaryZH)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(18)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+            }
+            .buttonStyle(.plain)
             if let error = store.loadError {
                 Text(error).font(.footnote).foregroundStyle(.red)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var bookPicker: some View {

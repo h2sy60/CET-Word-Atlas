@@ -8,6 +8,7 @@ final class Store: ObservableObject {
     @Published private(set) var progress = ProgressData()
 
     private let wordsByID: [String: Word]
+    private let wordsByHeadword: [String: Word]
 
     init() {
         var loaded: [Word] = []
@@ -25,6 +26,9 @@ final class Store: ObservableObject {
         words = loaded
         loadError = error
         wordsByID = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        wordsByHeadword = Dictionary(
+            loaded.map { ($0.headword.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first })
         progress = Self.loadProgress()
     }
 
@@ -45,6 +49,38 @@ final class Store: ObservableObject {
     }
 
     func word(id: String) -> Word? { wordsByID[id] }
+
+    func word(headword: String) -> Word? {
+        wordsByHeadword[headword.lowercased()]
+    }
+
+    /// Deterministic word of the day (with illustration when possible).
+    func dailyWord(book: Book, now: Date = Date()) -> Word? {
+        let pool = bookWords(book).filter { $0.media != nil }
+        guard !pool.isEmpty else { return bookWords(book).first }
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: now) ?? 1
+        let year = Calendar.current.component(.year, from: now)
+        return pool[(year * 372 + day) % pool.count]
+    }
+
+    /// Import a pasted word list into the favorites book.
+    /// Returns (matched, total) counts.
+    func importCustomWords(_ text: String) -> (matched: Int, total: Int) {
+        let tokens = text
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+        var matched = 0
+        for token in tokens {
+            if let word = word(headword: token) {
+                matched += 1
+                if progress.favorites[word.id] == nil {
+                    progress.favorites[word.id] = Date()
+                }
+            }
+        }
+        if matched > 0 { save() }
+        return (matched, tokens.count)
+    }
 
     func card(for word: Word) -> CardState? { progress.cards[word.id] }
 
@@ -70,8 +106,11 @@ final class Store: ObservableObject {
 
     func newWords(book: Book, limit: Int) -> [Word] {
         guard limit > 0 else { return [] }
+        let ordered = settings.freqFirst
+            ? bookWords(book).sorted { $0.freq > $1.freq }
+            : bookWords(book)
         var result: [Word] = []
-        for word in bookWords(book) where progress.cards[word.id] == nil {
+        for word in ordered where progress.cards[word.id] == nil {
             result.append(word)
             if result.count >= limit { break }
         }
