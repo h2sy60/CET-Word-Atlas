@@ -61,6 +61,7 @@ struct StudyView: View {
                     emptyView
                 }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
@@ -95,20 +96,25 @@ struct StudyView: View {
     private var blurredWallpaper: some View {
         if let daily = store.dailyWord(book: store.book),
            let url = daily.imageURL {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    AppBackground()
+            // GeometryReader pins the background to the screen size;
+            // a bare scaledToFill image would drive the ZStack wider
+            // than the screen and push content off-edge.
+            GeometryReader { geo in
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        AppBackground()
+                    }
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scaleEffect(1.25)
             .blur(radius: 55)
             .saturation(1.15)
             .overlay(Color.white.opacity(0.18))
             .ignoresSafeArea()
-            .clipped()
         } else {
             AppBackground()
         }
