@@ -121,7 +121,7 @@ struct ProfileView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(.orange)
                     .frame(width: 24)
                 Text(title).foregroundStyle(.primary)
                 Spacer()

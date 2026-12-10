@@ -226,7 +226,7 @@ struct FavoritesView: View {
                             }
                         }
                     }
-                    .listRowBackground(Color.white.opacity(0.06))
+                    .listRowBackground(Color.white)
                 }
                 .onDelete { offsets in
                     for offset in offsets {
@@ -290,7 +290,7 @@ struct WrongBookView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .listRowBackground(Color.white.opacity(0.06))
+                    .listRowBackground(Color.white)
                 }
                 .onDelete { offsets in
                     for offset in offsets {

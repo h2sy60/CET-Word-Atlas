@@ -6,21 +6,108 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ZStack {
+                wallpaperBackground
                 VStack(spacing: 16) {
                     headerLine
-                    dailyWallpaper
+                    Spacer()
+                    dailyCard
+                    Spacer()
                     bookPicker
-                    startButtons
+                    learnReviewButtons
                     featureButtons
-                    Spacer(minLength: 0)
                 }
                 .padding(16)
+                .padding(.bottom, 8)
             }
-            .appBackground()
             .navigationTitle("上岸计划")
             .toolbarBackground(.hidden, for: .navigationBar)
         }
+    }
+
+    @ViewBuilder
+    private var wallpaperBackground: some View {
+        if let daily = store.dailyWord(book: store.book),
+           let url = daily.imageURL {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    AppBackground()
+                }
+            }
+            .ignoresSafeArea()
+            LinearGradient(
+                colors: [.white.opacity(0.25), .clear, .white.opacity(0.35)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        } else {
+            AppBackground()
+        }
+    }
+
+    @ViewBuilder
+    private var dailyCard: some View {
+        if let daily = store.dailyWord(book: store.book) {
+            NavigationLink {
+                ScrollView {
+                    WordDetailView(word: daily).padding(16)
+                }
+                .appBackground()
+                .navigationTitle(daily.headword)
+                .toolbarBackground(.hidden, for: .navigationBar)
+            } label: {
+                VStack(spacing: 6) {
+                    Text("每日一词 · \(Store.dayKey(Date()))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(daily.headword)
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text(daily.primaryZH)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 22)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28))
+            }
+            .buttonStyle(.plain)
+            if let error = store.loadError {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var learnReviewButtons: some View {
+        let due = store.dueWords(book: store.book).count
+        let quota = max(0, store.settings.dailyNew - store.todayLog().newCount)
+        let newToday = min(quota, store.remainingNewCount(book: store.book))
+        return HStack(spacing: 12) {
+            learnReviewButton(title: "Learn", count: newToday)
+            learnReviewButton(title: "Review", count: due)
+        }
+    }
+
+    private func learnReviewButton(title: String, count: Int) -> some View {
+        Button {
+            selectedTab = 1
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.title3.bold())
+                    .foregroundStyle(.primary)
+                Text("\(count)")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 
     private var headerLine: some View {
@@ -36,51 +123,11 @@ struct TodayView: View {
             Spacer()
             Text("\(store.learnedCount(book: store.book))/\(store.bookWords(store.book).count)")
         }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-    }
-
-    /// 每日壁纸 + 每日一词， modeled on 不背单词's home screen.
-    @ViewBuilder
-    private var dailyWallpaper: some View {
-        if let daily = store.dailyWord(book: store.book) {
-            NavigationLink {
-                ScrollView {
-                    WordDetailView(word: daily).padding(20)
-                }
-                .appBackground()
-                .navigationTitle(daily.headword)
-                .toolbarBackground(.hidden, for: .navigationBar)
-            } label: {
-                ZStack(alignment: .bottomLeading) {
-                    WordIllustration(word: daily, height: 230)
-                    LinearGradient(
-                        colors: [.clear, .black.opacity(0.72)],
-                        startPoint: .center, endPoint: .bottom)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("每日一词 · \(Store.dayKey(Date()))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                        HStack(spacing: 10) {
-                            Text(daily.headword)
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
-                            FreqBadge(word: daily)
-                        }
-                        Text(daily.primaryZH)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.9))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(18)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 24))
-            }
-            .buttonStyle(.plain)
-            if let error = store.loadError {
-                Text(error).font(.footnote).foregroundStyle(.red)
-            }
-        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: Capsule())
     }
 
     private var bookPicker: some View {
@@ -93,24 +140,6 @@ struct TodayView: View {
             }
         }
         .pickerStyle(.segmented)
-    }
-
-    private var startButtons: some View {
-        let due = store.dueWords(book: store.book).count
-        let quota = max(0, store.settings.dailyNew - store.todayLog().newCount)
-        let newToday = min(quota, store.remainingNewCount(book: store.book))
-        return Button {
-            selectedTab = 1
-        } label: {
-            VStack(spacing: 2) {
-                Text("开始学习").font(.headline)
-                Text("待复习 \(due) · 今日新词 \(newToday)")
-                    .font(.caption).opacity(0.85)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-        }
-        .buttonStyle(.glassProminent)
     }
 
     private var featureButtons: some View {
@@ -135,11 +164,11 @@ struct TodayView: View {
 
     private func featureLabel(_ title: String, icon: String) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: icon).foregroundStyle(.teal)
+            Image(systemName: icon).foregroundStyle(.orange)
             Text(title).font(.subheadline.weight(.semibold))
         }
-        .frame(maxWidth: .infinity, minHeight: 56)
-        .glassCard(cornerRadius: 16)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
     }
 
 }
@@ -175,10 +204,10 @@ struct HeatmapCardView: View {
 
     private func cellColor(activity: Int) -> Color {
         switch activity {
-        case 0: return .white.opacity(0.10)
-        case 1..<10: return .teal.opacity(0.35)
-        case 10..<30: return .teal.opacity(0.65)
-        default: return .teal
+        case 0: return .black.opacity(0.06)
+        case 1..<10: return .orange.opacity(0.35)
+        case 10..<30: return .orange.opacity(0.65)
+        default: return .orange
         }
     }
 }

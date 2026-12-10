@@ -18,6 +18,7 @@ struct ContentView: View {
                 .tabItem { Label("我的", systemImage: "person.crop.circle.fill") }
                 .tag(3)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
+        .tint(.orange)
     }
 }

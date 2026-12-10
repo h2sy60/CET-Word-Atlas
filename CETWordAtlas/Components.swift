@@ -7,8 +7,8 @@ struct AppBackground: View {
     var body: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.03, green: 0.04, blue: 0.08),
-                Color(red: 0.05, green: 0.06, blue: 0.12),
+                Color(red: 0.90, green: 0.94, blue: 0.94),
+                Color(red: 0.94, green: 0.95, blue: 0.90),
             ],
             startPoint: .top, endPoint: .bottom
         )
@@ -25,7 +25,8 @@ extension View {
     func glassCard(cornerRadius: CGFloat = 16, tint: Color? = nil) -> some View {
         background(
             RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(Color.white.opacity(0.07))
+                .fill(Color.white)
+                .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
         )
     }
 }
@@ -39,7 +40,7 @@ struct LevelBadge: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .foregroundStyle(.secondary)
-            .background(Capsule().fill(Color.white.opacity(0.10)))
+            .background(Capsule().fill(Color.black.opacity(0.06)))
     }
 }
 
@@ -53,7 +54,7 @@ struct FreqBadge: View {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
                 .foregroundStyle(.secondary)
-                .background(Capsule().fill(Color.white.opacity(0.10)))
+                .background(Capsule().fill(Color.black.opacity(0.06)))
         }
     }
 }
@@ -461,7 +462,7 @@ struct ReportShareButton: View {
                 VStack(spacing: 6) {
                     Text(daily.headword)
                         .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(.orange)
                     Text(daily.primaryZH)
                 }
             }
@@ -480,12 +481,12 @@ struct ReportShareButton: View {
         .background(
             LinearGradient(
                 colors: [
-                    Color(red: 0.04, green: 0.05, blue: 0.16),
-                    Color(red: 0.10, green: 0.08, blue: 0.30),
+                    Color(red: 0.90, green: 0.94, blue: 0.94),
+                    Color(red: 0.96, green: 0.95, blue: 0.90),
                 ],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
         )
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
     }
 
     private func reportStat(_ title: String, _ value: String) -> some View {

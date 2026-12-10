@@ -32,7 +32,7 @@ struct LibraryView: View {
                     } label: {
                         row(word)
                     }
-                    .listRowBackground(Color.white.opacity(0.06))
+                    .listRowBackground(Color.white)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
