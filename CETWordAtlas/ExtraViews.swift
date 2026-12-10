@@ -5,6 +5,7 @@ enum WordSource: String, CaseIterable {
     case today
     case due
     case favorites
+    case wrong
     case learned
 
     var title: String {
@@ -12,6 +13,7 @@ enum WordSource: String, CaseIterable {
         case .today: return "今日"
         case .due: return "待复习"
         case .favorites: return "生词本"
+        case .wrong: return "错题本"
         case .learned: return "已学"
         }
     }
@@ -237,5 +239,206 @@ struct FavoritesView: View {
         .appBackground()
         .navigationTitle("生词本（\(store.favoriteWords.count)）")
         .toolbarBackground(.hidden, for: .navigationBar)
+    }
+}
+
+
+/// 错题本: words missed in practice, auto-collected.
+struct WrongBookView: View {
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        List {
+            if store.wrongWords.isEmpty {
+                Text("暂无错题，练习答错的词会自动收进来")
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    HStack(spacing: 12) {
+                        NavigationLink {
+                            QuickReviewView(source: .wrong)
+                        } label: {
+                            Label("刷错题", systemImage: "bolt.fill")
+                        }
+                        NavigationLink {
+                            ListenView(source: .wrong)
+                        } label: {
+                            Label("听错题", systemImage: "headphones")
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                ForEach(store.wrongWords) { word in
+                    NavigationLink {
+                        ScrollView {
+                            WordDetailView(word: word).padding(20)
+                        }
+                        .appBackground()
+                        .navigationTitle(word.headword)
+                        .toolbarBackground(.hidden, for: .navigationBar)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Text(word.headword).font(.headline)
+                                LevelBadge(word: word)
+                                FreqBadge(word: word)
+                            }
+                            Text(word.primaryZH)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .listRowBackground(Color.white.opacity(0.06))
+                }
+                .onDelete { offsets in
+                    for offset in offsets {
+                        store.clearWrong(store.wrongWords[offset])
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .appBackground()
+        .navigationTitle("错题本（\(store.wrongWords.count)）")
+        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+}
+
+/// 组队打卡: local team with check-in codes exchanged between members
+/// (no server/account needed; paste a teammate's code to sync status).
+struct TeamView: View {
+    @EnvironmentObject private var store: Store
+    @State private var teamName = ""
+    @State private var myName = ""
+    @State private var importCode = ""
+    @State private var message: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                if store.progress.team.name.isEmpty {
+                    createCard
+                } else {
+                    teamCard
+                    checkinCard
+                    importCard
+                }
+                if let message {
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+        }
+        .appBackground()
+        .navigationTitle("组队打卡")
+        .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    private var createCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("创建 / 加入队伍").font(.headline)
+            Text("无服务器版：队友之间互发打卡码同步状态。")
+                .font(.subheadline).foregroundStyle(.secondary)
+            TextField("队伍名", text: $teamName)
+                .padding(12).glassCard(cornerRadius: 14)
+            TextField("我的昵称", text: $myName)
+                .padding(12).glassCard(cornerRadius: 14)
+            Button("创建队伍") {
+                var team = TeamData()
+                team.name = teamName.trimmingCharacters(in: .whitespaces)
+                team.myName = myName.trimmingCharacters(in: .whitespaces)
+                store.saveTeam(team)
+                store.checkInToday()
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(teamName.trimmingCharacters(in: .whitespaces).isEmpty
+                || myName.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+    }
+
+    private var teamCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(store.progress.team.name).font(.title3.bold())
+                Spacer()
+                Text("\(store.progress.team.members.count) 人")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(store.progress.team.members.sorted {
+                $0.streak > $1.streak
+            }) { member in
+                HStack(spacing: 10) {
+                    Image(systemName: member.lastCheckin == Store.dayKey(Date())
+                        ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(member.lastCheckin == Store.dayKey(Date())
+                            ? .green : .secondary)
+                    Text(member.name)
+                        .fontWeight(member.name == store.progress.team.myName
+                            ? .bold : .regular)
+                    Spacer()
+                    Text(member.lastCheckin.isEmpty
+                        ? "未打卡" : "连续 \(member.streak) 天")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if store.progress.team.members.isEmpty {
+                Text("还没有成员记录，先打卡再把打卡码发给队友")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+    }
+
+    private var checkinCard: some View {
+        VStack(spacing: 12) {
+            Button {
+                store.checkInToday()
+                message = "今日已打卡，把下面的打卡码发给队友同步"
+            } label: {
+                Label("今日打卡", systemImage: "flame.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.glassProminent)
+            ShareLink(item: store.myCheckinCode()) {
+                Label("分享我的打卡码", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.glass)
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    private var importCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("同步队友打卡").font(.headline)
+            TextField("粘贴队友的打卡码", text: $importCode, axis: .vertical)
+                .lineLimit(2...4)
+                .padding(12).glassCard(cornerRadius: 14)
+            Button("同步") {
+                message = store.importCheckinCode(importCode)
+                    ? "同步成功" : "打卡码无效"
+                importCode = ""
+            }
+            .buttonStyle(.glass)
+            .disabled(importCode.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
     }
 }

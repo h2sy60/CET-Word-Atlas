@@ -293,7 +293,7 @@ struct StudyView: View {
     private func pickOption(_ option: String, word: Word) {
         guard pickedOption == nil else { return }
         pickedOption = option
-        store.recordPractice(correct: option == word.primaryZH)
+        store.recordPractice(correct: option == word.primaryZH, word: word)
     }
 
     // MARK: - Stage 3: recall from Chinese
@@ -465,7 +465,7 @@ struct StudyView: View {
             .lowercased()
         let correct = answer == word.headword.lowercased()
         spellingResult = correct
-        store.recordPractice(correct: correct)
+        store.recordPractice(correct: correct, word: word)
         if !correct, !spellingSecondPass {
             spellingWrong.append(word)
         }

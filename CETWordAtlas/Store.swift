@@ -180,12 +180,92 @@ final class Store: ObservableObject {
         save()
     }
 
-    func recordPractice(correct: Bool, now: Date = Date()) {
+    func recordPractice(correct: Bool, word: Word? = nil, now: Date = Date()) {
         var log = todayLog(now: now)
         log.practiceTotal += 1
         if correct { log.practiceCorrect += 1 }
         progress.daily[Self.dayKey(now)] = log
+        if let word {
+            if correct {
+                progress.wrong[word.id] = nil
+            } else {
+                progress.wrong[word.id] = now
+            }
+        }
         save()
+    }
+
+    var wrongWords: [Word] {
+        progress.wrong
+            .sorted { $0.value > $1.value }
+            .compactMap { word(id: $0.key) }
+    }
+
+    func clearWrong(_ word: Word) {
+        progress.wrong[word.id] = nil
+        save()
+    }
+
+    // MARK: - Team check-in (code exchange, no server)
+
+    func saveTeam(_ team: TeamData) {
+        progress.team = team
+        save()
+    }
+
+    func checkInToday(now: Date = Date()) {
+        var team = progress.team
+        guard !team.myName.isEmpty else { return }
+        let today = Self.dayKey(now)
+        if let i = team.members.firstIndex(where: { $0.name == team.myName }) {
+            if team.members[i].lastCheckin != today {
+                let yesterday = Self.dayKey(
+                    Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now)
+                team.members[i].streak = team.members[i].lastCheckin == yesterday
+                    ? team.members[i].streak + 1 : 1
+                team.members[i].lastCheckin = today
+            }
+        } else {
+            team.members.append(TeamMember(
+                name: team.myName, lastCheckin: today, streak: 1))
+        }
+        progress.team = team
+        save()
+    }
+
+    /// Base64 JSON code teammates paste to sync my check-in status.
+    func myCheckinCode() -> String {
+        let me = progress.team.members.first { $0.name == progress.team.myName }
+        let payload: [String: String] = [
+            "team": progress.team.name,
+            "name": progress.team.myName,
+            "date": me?.lastCheckin ?? "",
+            "streak": String(me?.streak ?? 0),
+        ]
+        let data = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
+        return data.base64EncodedString()
+    }
+
+    func importCheckinCode(_ code: String) -> Bool {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = Data(base64Encoded: trimmed),
+              let obj = try? JSONSerialization.jsonObject(with: data),
+              let dict = obj as? [String: String],
+              let name = dict["name"], !name.isEmpty else { return false }
+        var team = progress.team
+        if team.name.isEmpty { team.name = dict["team"] ?? "" }
+        let member = TeamMember(
+            name: name,
+            lastCheckin: dict["date"] ?? "",
+            streak: Int(dict["streak"] ?? "0") ?? 0)
+        if let i = team.members.firstIndex(where: { $0.name == name }) {
+            team.members[i] = member
+        } else {
+            team.members.append(member)
+        }
+        progress.team = team
+        save()
+        return true
     }
 
     /// Word groups for 随身听 / 快速刷词.
@@ -194,6 +274,7 @@ final class Store: ObservableObject {
         case .today: return todayQueue(book: book)
         case .due: return dueWords(book: book)
         case .favorites: return favoriteWords
+        case .wrong: return wrongWords
         case .learned:
             return bookWords(book).filter { progress.cards[$0.id] != nil }
         }
@@ -232,10 +313,12 @@ final class Store: ObservableObject {
         let settings = progress.settings
         let favorites = progress.favorites
         let notes = progress.notes
+        let team = progress.team
         progress = ProgressData()
         progress.settings = settings
         progress.favorites = favorites
         progress.notes = notes
+        progress.team = team
         save()
     }
 
@@ -264,17 +347,37 @@ final class Store: ObservableObject {
         return dir.appendingPathComponent("progress.json")
     }
 
-    private static func loadProgress() -> ProgressData {
-        guard let data = try? Data(contentsOf: progressURL) else { return ProgressData() }
+    private static func decodeProgress(_ data: Data) -> ProgressData? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(ProgressData.self, from: data)) ?? ProgressData()
+        return try? decoder.decode(ProgressData.self, from: data)
+    }
+
+    private static func loadProgress() -> ProgressData {
+        let local = (try? Data(contentsOf: progressURL))
+            .flatMap(decodeProgress)
+        // iCloud key-value sync (active when the signing profile carries
+        // the iCloud capability; otherwise this is a no-op).
+        let cloud = NSUbiquitousKeyValueStore.default
+            .data(forKey: "progress")
+            .flatMap(decodeProgress)
+        switch (local, cloud) {
+        case let (local?, cloud?):
+            return cloud.updatedAt > local.updatedAt ? cloud : local
+        case let (local?, nil): return local
+        case let (nil, cloud?): return cloud
+        case (nil, nil): return ProgressData()
+        }
     }
 
     private func save() {
+        progress.updatedAt = Date()
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(progress) else { return }
         try? data.write(to: Self.progressURL, options: .atomic)
+        let store = NSUbiquitousKeyValueStore.default
+        store.set(data, forKey: "progress")
+        store.synchronize()
     }
 }

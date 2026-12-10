@@ -14,6 +14,8 @@ struct TodayView: View {
                     statsRow
                     startButtons
                     featureButtons
+                    featureButtons2
+                    countdownCard
                     ReportShareButton()
                     heatmapCard
                 }
@@ -193,6 +195,59 @@ struct TodayView: View {
                         "生词本 \(store.favoriteWords.count)", icon: "star.fill")
                 }
             }
+        }
+    }
+
+    private var featureButtons2: some View {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                NavigationLink {
+                    WrongBookView()
+                } label: {
+                    featureLabel(
+                        "错题本 \(store.wrongWords.count)", icon: "xmark.circle.fill")
+                }
+                NavigationLink {
+                    TeamView()
+                } label: {
+                    featureLabel("组队打卡", icon: "person.2.fill")
+                }
+                NavigationLink {
+                    ListenView(source: .wrong)
+                } label: {
+                    featureLabel("听错题", icon: "headphones")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var countdownCard: some View {
+        if store.settings.examDate > 0 {
+            let exam = Date(timeIntervalSince1970: store.settings.examDate)
+            let days = max(0, Calendar.current.dateComponents(
+                [.day], from: Calendar.current.startOfDay(for: Date()),
+                to: Calendar.current.startOfDay(for: exam)).day ?? 0)
+            let remaining = store.remainingNewCount(book: store.book)
+            let perDay = days > 0
+                ? Int(ceil(Double(remaining) / Double(days))) : remaining
+            HStack(spacing: 14) {
+                Image(systemName: "calendar.badge.clock")
+                    .font(.title2).foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("距考试 \(days) 天")
+                        .font(.headline)
+                    Text("还剩 \(remaining) 个新词，每天约学 \(perDay) 个可学完")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("按此设定") {
+                    store.updateSettings { $0.dailyNew = min(100, max(0, perDay)) }
+                }
+                .buttonStyle(.glass)
+            }
+            .padding(16)
+            .glassCard(cornerRadius: 20, tint: .orange.opacity(0.15))
         }
     }
 

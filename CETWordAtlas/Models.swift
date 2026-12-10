@@ -125,11 +125,17 @@ struct Settings: Codable, Sendable {
     var groupSize: Int = 10
     /// Learn high-frequency words first.
     var freqFirst: Bool = false
+    /// Daily review reminder.
+    var reminderOn: Bool = false
+    var reminderHour: Int = 20
+    var reminderMinute: Int = 0
+    /// Exam date as timeIntervalSince1970, 0 = unset.
+    var examDate: Double = 0
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case book, dailyNew, accent, retention, groupSize, freqFirst
+        case book, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate
     }
 
     init(from decoder: Decoder) throws {
@@ -140,7 +146,24 @@ struct Settings: Codable, Sendable {
         retention = try c.decodeIfPresent(Double.self, forKey: .retention) ?? 0.90
         groupSize = try c.decodeIfPresent(Int.self, forKey: .groupSize) ?? 10
         freqFirst = try c.decodeIfPresent(Bool.self, forKey: .freqFirst) ?? false
+        reminderOn = try c.decodeIfPresent(Bool.self, forKey: .reminderOn) ?? false
+        reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 20
+        reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
+        examDate = try c.decodeIfPresent(Double.self, forKey: .examDate) ?? 0
     }
+}
+
+struct TeamMember: Codable, Sendable, Identifiable {
+    var name: String
+    var lastCheckin: String = ""
+    var streak: Int = 0
+    var id: String { name }
+}
+
+struct TeamData: Codable, Sendable {
+    var name: String = ""
+    var myName: String = ""
+    var members: [TeamMember] = []
 }
 
 struct ProgressData: Codable, Sendable {
@@ -151,11 +174,15 @@ struct ProgressData: Codable, Sendable {
     var favorites: [String: Date] = [:]
     /// Personal mnemonic notes by word id.
     var notes: [String: String] = [:]
+    /// 错题本: word id -> last wrong date.
+    var wrong: [String: Date] = [:]
+    var team: TeamData = TeamData()
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case cards, daily, settings, favorites, notes
+        case cards, daily, settings, favorites, notes, wrong, team, updatedAt
     }
 
     /// Tolerate progress files written before favorites/notes existed.
@@ -166,5 +193,9 @@ struct ProgressData: Codable, Sendable {
         settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
         favorites = try c.decodeIfPresent([String: Date].self, forKey: .favorites) ?? [:]
         notes = try c.decodeIfPresent([String: String].self, forKey: .notes) ?? [:]
+        wrong = try c.decodeIfPresent([String: Date].self, forKey: .wrong) ?? [:]
+        team = try c.decodeIfPresent(TeamData.self, forKey: .team) ?? TeamData()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
+            ?? Date(timeIntervalSince1970: 0)
     }
 }

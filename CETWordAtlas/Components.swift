@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Deep-space gradient with deterministic stars, so Liquid Glass surfaces
@@ -165,6 +166,7 @@ struct WordDetailView: View {
     @State private var noteText = ""
     @State private var noteLoadedFor: String?
     @State private var section: Section = .senses
+    @StateObject private var shadow = ShadowRecorder()
 
     private enum Section: String, CaseIterable {
         case senses = "释义"
@@ -270,6 +272,27 @@ struct WordDetailView: View {
                     }
                     .buttonStyle(.glass)
                 }
+                HStack(spacing: 10) {
+                    Button {
+                        shadow.toggleRecording()
+                    } label: {
+                        Label(shadow.isRecording ? "停止录音" : "跟读录音",
+                              systemImage: shadow.isRecording
+                                ? "stop.circle.fill" : "mic.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(shadow.isRecording ? .red : .primary)
+                    }
+                    .buttonStyle(.glass)
+                    if shadow.hasRecording {
+                        Button {
+                            shadow.playBack()
+                        } label: {
+                            Label("回放我的", systemImage: "play.circle")
+                                .font(.subheadline)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                }
                 ForEach(Array(word.examples.enumerated()), id: \.offset) { _, example in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(example.first ?? "")
@@ -372,6 +395,50 @@ struct WordDetailView: View {
                 }
             }
         }
+    }
+}
+
+/// 跟读录音: record yourself and play it back against the original.
+@MainActor
+final class ShadowRecorder: NSObject, ObservableObject {
+    @Published private(set) var isRecording = false
+    @Published private(set) var hasRecording = false
+    private var recorder: AVAudioRecorder?
+    private var player: AVAudioPlayer?
+    private let fileURL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("shadow-recording.m4a")
+
+    func toggleRecording() {
+        if isRecording {
+            recorder?.stop()
+            isRecording = false
+            hasRecording = true
+            return
+        }
+        AVAudioApplication.requestRecordPermission { [weak self] granted in
+            Task { @MainActor in
+                guard granted, let self else { return }
+                try? AVAudioSession.sharedInstance().setCategory(
+                    .playAndRecord, mode: .default)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                let settings: [String: Any] = [
+                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                    AVSampleRateKey: 44100,
+                    AVNumberOfChannelsKey: 1,
+                ]
+                self.recorder = try? AVAudioRecorder(
+                    url: self.fileURL, settings: settings)
+                self.recorder?.record()
+                self.isRecording = self.recorder?.isRecording ?? false
+            }
+        }
+    }
+
+    func playBack() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player = try? AVAudioPlayer(contentsOf: fileURL)
+        player?.play()
     }
 }
 

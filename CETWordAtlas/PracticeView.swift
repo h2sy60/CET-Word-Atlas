@@ -9,6 +9,10 @@ struct PracticeView: View {
         case listening = "听音"
         case spelling = "拼写"
         case cloze = "例句填空"
+        case confusable = "形近辨析"
+        case phrase = "词组"
+        case secondary = "熟词僻义"
+        case dictation = "听写"
     }
 
     @State private var mode: Mode = .choice
@@ -19,6 +23,8 @@ struct PracticeView: View {
     @State private var spellingChecked: Bool?
     @State private var clozeText = ""
     @State private var clozeZH = ""
+    @State private var phraseOptions: [String] = []
+    @State private var pickedPhrase: String?
     @State private var sessionCorrect = 0
     @State private var sessionTotal = 0
 
@@ -31,7 +37,7 @@ struct PracticeView: View {
                             Text(item.rawValue).tag(item)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     .padding(6)
                     .glassCard(cornerRadius: 18)
                     .onChange(of: mode) { _, _ in nextQuestion() }
@@ -84,7 +90,80 @@ struct PracticeView: View {
         return nil
     }
 
+    private func editDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a.lowercased()), b = Array(b.lowercased())
+        var dp = Array(0...b.count)
+        for i in 1...max(1, a.count) {
+            var prev = dp[0]
+            dp[0] = i
+            for j in 1...max(1, b.count) {
+                let tmp = dp[j]
+                dp[j] = min(dp[j] + 1, dp[j - 1] + 1,
+                            prev + (a[i - 1] == b[j - 1] ? 0 : 1))
+                prev = tmp
+            }
+        }
+        return dp[b.count]
+    }
+
     private func nextQuestion() {
+        pickedPhrase = nil
+        if mode == .confusable || mode == .secondary || mode == .phrase
+            || mode == .dictation {
+            let book = store.bookWords(store.book)
+            var candidates = pool
+            if mode == .secondary {
+                candidates = book.filter { $0.senses.count >= 2 }
+            } else if mode == .phrase {
+                candidates = book.filter { !$0.col.isEmpty }
+            }
+            guard candidates.count >= 4 else { return }
+            let target = candidates.randomElement()!
+            var distractors: [Word] = []
+            if mode == .confusable {
+                distractors = book
+                    .filter { $0.id != target.id }
+                    .sorted {
+                        editDistance($0.headword, target.headword)
+                            < editDistance($1.headword, target.headword)
+                    }
+                    .prefix(12)
+                    .shuffled()
+                    .prefix(3)
+                    .map { $0 }
+            } else {
+                var seen: Set<String> = [target.id]
+                while distractors.count < 3 {
+                    let candidate = candidates.randomElement()!
+                    if seen.insert(candidate.id).inserted {
+                        distractors.append(candidate)
+                    }
+                }
+            }
+            question = target
+            options = (distractors + [target]).shuffled()
+            pickedID = nil
+            spellingInput = ""
+            spellingChecked = nil
+            if mode == .phrase, let col = target.col.randomElement() {
+                let parts = col.components(separatedBy: "｜")
+                clozeText = parts.count > 1 ? parts[1] : col
+                clozeZH = parts.first ?? ""
+                var opts: [String] = [clozeZH]
+                var seenOpt: Set<String> = [clozeZH]
+                while opts.count < 4 {
+                    guard let other = candidates.randomElement()?.col
+                        .randomElement() else { break }
+                    let en = other.components(separatedBy: "｜").first ?? other
+                    if seenOpt.insert(en).inserted { opts.append(en) }
+                }
+                phraseOptions = opts.shuffled()
+            }
+            if mode == .dictation {
+                speech.play(word: target, accent: store.settings.accent)
+            }
+            return
+        }
         if mode == .cloze {
             let candidates = pool.filter { cloze(for: $0) != nil }
             let fallback = store.bookWords(store.book)
@@ -167,6 +246,53 @@ struct PracticeView: View {
                         .multilineTextAlignment(.center)
                 }
                 optionButtons(word)
+            case .confusable:
+                Text(word.primaryZH)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+                Text("选出拼写正确的词（形近词别选错）")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                optionButtons(word)
+            case .secondary:
+                Text(word.senses.count > 1 && word.senses[1].count > 1
+                    ? word.senses[1][1] : word.primaryZH)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+                Text("这是哪个词的僻义？")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                optionButtons(word)
+            case .phrase:
+                Text(clozeText)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+                Text("选出对应的英文词组")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                phraseOptionButtons(word)
+            case .dictation:
+                Button {
+                    speech.play(word: word, accent: store.settings.accent)
+                } label: {
+                    Label("再听一遍", systemImage: "speaker.wave.3.fill")
+                        .font(.headline)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                TextField("听写：输入你听到的单词", text: $spellingInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .multilineTextAlignment(.center)
+                    .font(.title3)
+                    .padding(12)
+                    .glassCard(cornerRadius: 16)
+                    .disabled(spellingChecked != nil)
+                if let spellingChecked {
+                    feedback(correct: spellingChecked, word: word)
+                } else {
+                    Button("检查") { checkSpelling(word) }
+                        .buttonStyle(.glassProminent)
+                        .disabled(spellingInput
+                            .trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             case .spelling:
                 Text(word.primaryZH)
                     .font(.title2.bold())
@@ -191,7 +317,7 @@ struct PracticeView: View {
                 }
             }
 
-            if pickedID != nil || spellingChecked != nil {
+            if pickedID != nil || spellingChecked != nil || pickedPhrase != nil {
                 Button("下一题") { nextQuestion() }
                     .buttonStyle(.glassProminent)
             }
@@ -244,13 +370,49 @@ struct PracticeView: View {
         }
     }
 
+    private func phraseOptionButtons(_ word: Word) -> some View {
+        VStack(spacing: 10) {
+            ForEach(phraseOptions, id: \.self) { option in
+                Button {
+                    guard pickedPhrase == nil else { return }
+                    pickedPhrase = option
+                    let correct = option == clozeZH
+                    sessionTotal += 1
+                    if correct { sessionCorrect += 1 }
+                    store.recordPractice(correct: correct, word: word)
+                } label: {
+                    HStack {
+                        Text(option).font(.headline)
+                        Spacer()
+                        if let pickedPhrase {
+                            if option == clozeZH {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            } else if option == pickedPhrase {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.glass)
+                .disabled(pickedPhrase != nil)
+            }
+            if let pickedPhrase {
+                feedback(correct: pickedPhrase == clozeZH, word: word)
+            }
+        }
+    }
+
     private func pick(_ option: Word, answer: Word) {
         guard pickedID == nil else { return }
         pickedID = option.id
         let correct = option.id == answer.id
         sessionTotal += 1
         if correct { sessionCorrect += 1 }
-        store.recordPractice(correct: correct)
+        store.recordPractice(correct: correct, word: answer)
     }
 
     private func checkSpelling(_ word: Word) {
@@ -261,6 +423,6 @@ struct PracticeView: View {
         spellingChecked = correct
         sessionTotal += 1
         if correct { sessionCorrect += 1 }
-        store.recordPractice(correct: correct)
+        store.recordPractice(correct: correct, word: word)
     }
 }

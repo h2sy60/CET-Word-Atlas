@@ -1,5 +1,7 @@
+import Charts
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 
 struct ProfileView: View {
     @EnvironmentObject private var store: Store
@@ -26,6 +28,7 @@ struct ProfileView: View {
                 VStack(spacing: 18) {
                     settingsCard
                     statsCard
+                    weeklyCard
                     dataCard
                     aboutCard
                 }
@@ -125,6 +128,52 @@ struct ProfileView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 150)
             }
+            Toggle("复习提醒", isOn: Binding(
+                get: { store.settings.reminderOn },
+                set: { value in
+                    store.updateSettings { $0.reminderOn = value }
+                    scheduleReminder()
+                }
+            ))
+            if store.settings.reminderOn {
+                DatePicker(
+                    "提醒时间",
+                    selection: Binding(
+                        get: {
+                            Calendar.current.date(
+                                bySettingHour: store.settings.reminderHour,
+                                minute: store.settings.reminderMinute,
+                                second: 0, of: Date()) ?? Date()
+                        },
+                        set: { date in
+                            let c = Calendar.current.dateComponents(
+                                [.hour, .minute], from: date)
+                            store.updateSettings {
+                                $0.reminderHour = c.hour ?? 20
+                                $0.reminderMinute = c.minute ?? 0
+                            }
+                            scheduleReminder()
+                        }
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+            }
+            DatePicker(
+                "考试日期",
+                selection: Binding(
+                    get: {
+                        store.settings.examDate > 0
+                            ? Date(timeIntervalSince1970: store.settings.examDate)
+                            : Date()
+                    },
+                    set: { date in
+                        store.updateSettings {
+                            $0.examDate = date.timeIntervalSince1970
+                        }
+                    }
+                ),
+                displayedComponents: .date
+            )
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("目标记忆率")
@@ -160,6 +209,57 @@ struct ProfileView: View {
         }
         .padding(18)
         .glassCard()
+    }
+
+    private var weeklyCard: some View {
+        let cal = Calendar.current
+        let days: [(label: String, activity: Int)] = (0..<7).reversed()
+            .compactMap { offset in
+                guard let day = cal.date(
+                    byAdding: .day, value: -offset,
+                    to: cal.startOfDay(for: Date())) else { return nil }
+                let f = DateFormatter()
+                f.dateFormat = "E"
+                f.locale = Locale(identifier: "zh_CN")
+                return (f.string(from: day), store.log(for: day).activity)
+            }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("学习周报").font(.headline)
+            Chart(days, id: \.label) { day in
+                BarMark(
+                    x: .value("星期", day.label),
+                    y: .value("活动", day.activity)
+                )
+                .foregroundStyle(.teal)
+            }
+            .frame(height: 130)
+            Text("近 7 天总活动 \(days.reduce(0) { $0 + $1.activity }) 次 · 连续学习 \(store.streak()) 天")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    private func scheduleReminder() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(
+            withIdentifiers: ["daily-review"])
+        guard store.settings.reminderOn else { return }
+        center.requestAuthorization(options: [.alert, .sound, .badge]) {
+            granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "上岸计划"
+            content.body = "到复习时间了，打开看看今天的待复习词。"
+            content.sound = .default
+            var components = DateComponents()
+            components.hour = store.settings.reminderHour
+            components.minute = store.settings.reminderMinute
+            let trigger = UNCalendarNotificationTrigger(
+                dateMatching: components, repeats: true)
+            center.add(UNNotificationRequest(
+                identifier: "daily-review", content: content, trigger: trigger))
+        }
     }
 
     private func statRow(_ title: String, _ value: String) -> some View {
