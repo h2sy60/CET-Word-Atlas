@@ -74,13 +74,34 @@ struct Word: Identifiable, Hashable, Codable, Sendable {
 }
 
 enum Book: Int, CaseIterable, Codable, Sendable {
+    case cet4Core = 40
     case cet4 = 4
     case cet6 = 6
 
-    var title: String { self == .cet4 ? "四级" : "六级" }
+    var title: String {
+        switch self {
+        case .cet4Core: return "四级核心"
+        case .cet4: return "四级"
+        case .cet6: return "六级"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .cet4Core: return "四级高频核心词，先攻这一本"
+        case .cet4: return "四级大纲全部词汇"
+        case .cet6: return "含四级词汇，冲六级用"
+        }
+    }
+
     /// The CET-6 book includes the CET-4 words, as the exam does.
+    /// Core = top 2000 CET-4 words by frequency (cutoff freq >= 44).
     func contains(_ word: Word) -> Bool {
-        self == .cet6 || word.lv == 4
+        switch self {
+        case .cet6: return true
+        case .cet4: return word.lv == 4
+        case .cet4Core: return word.lv == 4 && word.freq >= 44
+        }
     }
 }
 
@@ -117,6 +138,8 @@ struct DailyLog: Codable, Sendable {
 
 struct Settings: Codable, Sendable {
     var book: Book = .cet4
+    /// False until the user picks a word book on first launch.
+    var bookChosen: Bool = false
     var dailyNew: Int = 20
     var accent: Accent = .uk
     /// FSRS target retention, 0.80...0.97.
@@ -135,12 +158,13 @@ struct Settings: Codable, Sendable {
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case book, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate
+        case book, bookChosen, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         book = try c.decodeIfPresent(Book.self, forKey: .book) ?? .cet4
+        bookChosen = try c.decodeIfPresent(Bool.self, forKey: .bookChosen) ?? false
         dailyNew = try c.decodeIfPresent(Int.self, forKey: .dailyNew) ?? 20
         accent = try c.decodeIfPresent(Accent.self, forKey: .accent) ?? .uk
         retention = try c.decodeIfPresent(Double.self, forKey: .retention) ?? 0.90
