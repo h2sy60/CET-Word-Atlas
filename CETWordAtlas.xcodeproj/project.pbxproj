@@ -16,6 +16,7 @@
 		D7F1BB6D425CB05202D1EC39 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0BE2DA5FEBC153320D8E8DA /* Components.swift */; };
 		8100E3AC73A95C708E70EC9E /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9141B1744033187614D75342 /* TodayView.swift */; };
 		92A97A9CD0799CD6E493F2B6 /* StudyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64E1ADD76459AFA6877E5B7F /* StudyView.swift */; };
+		CC1000000000000000000001 /* Algorithms.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1000000000000000000002 /* Algorithms.swift */; };
 		EA429AB92EA5C96BBC9B4D19 /* PracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6110CE401CC6C2C04ACF25 /* PracticeView.swift */; };
 		C72CF39CBBA5A1ACD1414CA1 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB00C923B1733BCA6CC3200 /* LibraryView.swift */; };
 		F218CBBBDEDE01AA9AD6032A /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 788012F17177E08A243976C0 /* ProfileView.swift */; };
@@ -41,6 +42,7 @@
 		B0BE2DA5FEBC153320D8E8DA /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		9141B1744033187614D75342 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		64E1ADD76459AFA6877E5B7F /* StudyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyView.swift; sourceTree = "<group>"; };
+		CC1000000000000000000002 /* Algorithms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Algorithms.swift; sourceTree = "<group>"; };
 		7E6110CE401CC6C2C04ACF25 /* PracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeView.swift; sourceTree = "<group>"; };
 		8BB00C923B1733BCA6CC3200 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		788012F17177E08A243976C0 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 				B0BE2DA5FEBC153320D8E8DA /* Components.swift */,
 				9141B1744033187614D75342 /* TodayView.swift */,
 				64E1ADD76459AFA6877E5B7F /* StudyView.swift */,
+				CC1000000000000000000002 /* Algorithms.swift */,
 				7E6110CE401CC6C2C04ACF25 /* PracticeView.swift */,
 				8BB00C923B1733BCA6CC3200 /* LibraryView.swift */,
 				788012F17177E08A243976C0 /* ProfileView.swift */,
@@ -251,6 +254,7 @@
 				D7F1BB6D425CB05202D1EC39 /* Components.swift in Sources */,
 				8100E3AC73A95C708E70EC9E /* TodayView.swift in Sources */,
 				92A97A9CD0799CD6E493F2B6 /* StudyView.swift in Sources */,
+				CC1000000000000000000001 /* Algorithms.swift in Sources */,
 				EA429AB92EA5C96BBC9B4D19 /* PracticeView.swift in Sources */,
 				C72CF39CBBA5A1ACD1414CA1 /* LibraryView.swift in Sources */,
 				F218CBBBDEDE01AA9AD6032A /* ProfileView.swift in Sources */,
@@ -338,7 +342,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlas/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "上岸计划";
@@ -351,7 +355,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.13.0;
+				MARKETING_VERSION = 1.14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -367,7 +371,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlas/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "上岸计划";
@@ -380,7 +384,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.13.0;
+				MARKETING_VERSION = 1.14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -395,7 +399,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlasWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -404,7 +408,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.13.0;
+				MARKETING_VERSION = 1.14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -418,7 +422,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CETWordAtlasWidget/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -427,7 +431,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.13.0;
+				MARKETING_VERSION = 1.14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.h2sy60.CETWordAtlas.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

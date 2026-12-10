@@ -61,7 +61,7 @@ struct PracticeView: View {
 
     /// Prefer words already met; fall back to the start of the book.
     private var pool: [Word] {
-        let bookWords = store.bookWords(store.book)
+        let bookWords = store.bookWords(store.book).filter { !store.isKnown($0) }
         let learned = bookWords.filter { store.card(for: $0) != nil }
         return learned.count >= 8 ? learned : Array(bookWords.prefix(200))
     }
@@ -106,7 +106,7 @@ struct PracticeView: View {
         pickedPhrase = nil
         if mode == .confusable || mode == .secondary || mode == .phrase
             || mode == .dictation {
-            let book = store.bookWords(store.book)
+            let book = store.bookWords(store.book).filter { !store.isKnown($0) }
             var candidates = pool
             if mode == .secondary {
                 candidates = book.filter { $0.senses.count >= 2 }
@@ -162,7 +162,7 @@ struct PracticeView: View {
         }
         if mode == .cloze {
             let candidates = pool.filter { cloze(for: $0) != nil }
-            let fallback = store.bookWords(store.book)
+            let fallback = store.bookWords(store.book).filter { !store.isKnown($0) }
                 .prefix(600).filter { cloze(for: $0) != nil }
             let source = candidates.count >= 4 ? candidates : Array(fallback)
             guard source.count >= 4 else { return }

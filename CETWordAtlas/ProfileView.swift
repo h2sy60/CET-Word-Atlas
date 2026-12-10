@@ -102,6 +102,7 @@ struct ProfileView: View {
             entryRow("学习数据", icon: "chart.bar.fill", value: "") {
                 subPage("学习数据") {
                     statsCard
+                    retentionCard
                     weeklyCard
                     forecastCard
                     HeatmapCardView()
@@ -345,6 +346,40 @@ struct ProfileView: View {
         }
         .padding(18)
         .glassCard()
+    }
+
+    private var retentionCard: some View {
+        let result = store.trueRetention()
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("真实留存率（近 30 天）").font(.headline)
+            if result.total == 0 {
+                Text("暂无到期复习记录，复习几次后这里会显示实际答对率。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                let rate = Double(result.correct) / Double(result.total)
+                HStack {
+                    Text("\(Int((rate * 100).rounded()))%")
+                        .font(.title2.bold())
+                    Text("（\(result.correct)/\(result.total) 次到期复习答对，目标 \(Int(store.settings.retention * 100))%）")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Text(retentionAdvice(rate: rate, total: result.total))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    private func retentionAdvice(rate: Double, total: Int) -> String {
+        if total < 20 { return "样本还少，先继续复习，攒够 20 次再看建议。" }
+        if rate > 0.95 {
+            return "实际留存高于目标，可把目标记忆率调低到 85% 左右，少做冗余复习。"
+        }
+        if rate < 0.82 {
+            return "实际留存偏低，建议降低每日新词量，或把目标记忆率调高一点。"
+        }
+        return "实际留存与目标接近，当前节奏合适。"
     }
 
     private var forecastCard: some View {

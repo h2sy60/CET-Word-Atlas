@@ -51,6 +51,10 @@ struct StudyView: View {
     @State private var correctFeedback = 0
     @State private var wrongFeedback = 0
     @State private var blindRevealed = false
+    @State private var engine: LearnSessionEngine?
+    @State private var optionsWordId: String?
+    @State private var lastElapsed: TimeInterval = 999
+    @State private var skippedHintIds: Set<String> = []
     @Environment(\.scenePhase) private var scenePhase
 
     // Group spelling test state
@@ -104,9 +108,10 @@ struct StudyView: View {
                 }
             }
             .onChange(of: store.book) { _, _ in
-                Self.clearSessionFile()
+                ActiveSessionStore.clear()
                 restart()
             }
+            .onChange(of: currentWord?.id) { _, _ in blindRevealed = false }
             .sensoryFeedback(.impact(weight: .light), trigger: correctFeedback)
             .sensoryFeedback(.error, trigger: wrongFeedback)
             .onChange(of: index) { _, _ in blindRevealed = false }
@@ -162,37 +167,78 @@ struct StudyView: View {
     }
 
     private var currentWord: Word? {
-        index < queue.count ? queue[index] : nil
+        if mode == .learn, let engine {
+            guard let id = engine.snapshot.currentWordId else { return nil }
+            return store.word(id: id)
+        }
+        return index < queue.count ? queue[index] : nil
+    }
+
+    private var sessionFinished: Bool {
+        mode == .learn ? (engine?.isFinished ?? true) : index >= queue.count
     }
 
     /// Beyond today's quota: pull the next group of new words.
     private func extraStudy() {
-        queue = store.newWords(
-            book: store.book, limit: max(1, store.settings.groupSize))
+        mode = .learn
+        freshLearn(words: store.newWords(
+            book: store.book, limit: max(1, store.settings.groupSize)))
+    }
+
+    private func freshLearn(words: [Word]) {
+        queue = []
         finishedCount = 0
         resetSessionState()
-        targetIds = queue.map(\.id)
+        engine = words.isEmpty ? nil
+            : LearnSessionEngine(bookId: store.book.rawValue, wordIds: words.map(\.id))
+        syncFromEngine()
         saveSession()
+    }
+
+    private func syncFromEngine() {
+        guard let engine else {
+            targetIds = []
+            completedIds = []
+            return
+        }
+        targetIds = engine.snapshot.totalWordIds
+        completedIds = Set(engine.snapshot.completedWordIds)
+        wrongCount = Dictionary(
+            engine.snapshot.activePool.map { ($0.wordId, $0.wrongCount) },
+            uniquingKeysWith: { a, _ in a })
+        finishedCount = engine.completedCount
+    }
+
+    private func abandonLearn() {
+        let excluded = Set(engine?.unfinishedIds ?? [])
+        ActiveSessionStore.clear()
+        let quota = max(0, store.settings.dailyNew - store.todayLog().newCount)
+        freshLearn(words: store.newWords(
+            book: store.book, limit: quota, excluding: excluded))
     }
 
     private func restart() {
         // Learn sessions survive exit / cross-day (48h); review queues
         // are always rebuilt from FSRS due words.
         if mode == .learn, restoreSession() { return }
+        if mode == .learn {
+            let quota = max(0, store.settings.dailyNew
+                - store.todayLog().newCount)
+            freshLearn(words: store.newWords(book: store.book, limit: quota))
+            return
+        }
+        engine = nil
         switch mode {
         case .today:
             queue = store.todayQueue(book: store.book)
         case .learn:
-            let quota = max(0, store.settings.dailyNew
-                - store.todayLog().newCount)
-            queue = store.newWords(book: store.book, limit: quota)
+            queue = []
         case .review:
             queue = store.dueWords(book: store.book)
         }
         finishedCount = 0
         resetSessionState()
         targetIds = Array(Set(queue.map(\.id)))
-        if mode == .learn { saveSession() }
     }
 
     private func resetSessionState() {
@@ -213,102 +259,81 @@ struct StudyView: View {
         pausedAt = nil
         pausedTotal = 0
         lastAnswerFast = false
+        optionsWordId = nil
+        skippedHintIds = []
+        blindRevealed = false
     }
 
     /// 斩词: mark known, drop from queue/target, never review again.
     private func markKnownCurrent(_ word: Word) {
         store.markKnown(word)
+        options = []
+        pickedOption = nil
+        optionsWordId = nil
+        if mode == .learn, engine != nil {
+            _ = engine?.markCurrentAsMastered()
+            syncFromEngine()
+            if engine?.isFinished == true, !groupWords.isEmpty {
+                stage = .groupDone
+                engine?.setGroupState(ids: groupWords.map(\.id), awaiting: true)
+            } else {
+                stage = .front
+            }
+            saveSession()
+            return
+        }
         targetIds.removeAll { $0 == word.id }
         completedIds.remove(word.id)
         learnStage[word.id] = nil
         groupWords.removeAll { $0.id == word.id }
-        var kept: [Word] = []
-        for (i, w) in queue.enumerated() where i < index || w.id != word.id {
-            kept.append(w)
-        }
-        queue = kept
-        options = []
-        pickedOption = nil
+        queue = queue.enumerated()
+            .filter { $0.offset < index || $0.element.id != word.id }
+            .map(\.element)
         stage = .front
-        saveSession()
     }
 
     /// Bar moves per gate passed; the label counts words only.
     private var gateProgress: Double {
+        if mode == .learn, let engine { return engine.visualProgress }
         guard !targetIds.isEmpty else { return 0 }
         let gates = completedIds.count * 3 + learnStage.values.reduce(0, +)
         return min(1, Double(gates) / Double(targetIds.count * 3))
     }
 
-    // MARK: - Session persistence (active_session.json)
-
-    private struct SavedSession: Codable {
-        var schemaVersion = 1
-        var bookId: Int
-        var createdAt: Date
-        var lastActiveAt: Date
-        var targetWordIds: [String]
-        var queueWordIds: [String]
-        var stageByWordId: [String: Int]
-        var completedWordIds: [String]
-        var wrongCountByWordId: [String: Int]
-        var lockedFullFlowWordIds: [String]
-        var groupWordIds: [String]
-    }
-
-    private static var sessionURL: URL? {
-        FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first?.appendingPathComponent("active_session.json")
-    }
-
-    private static func clearSessionFile() {
-        if let url = sessionURL { try? FileManager.default.removeItem(at: url) }
-    }
+    // MARK: - Session persistence (active_session.json via engine)
 
     private func saveSession() {
-        guard mode == .learn, let url = Self.sessionURL else { return }
-        let remaining = index < queue.count ? Array(queue[index...]) : []
-        if remaining.isEmpty || completedIds.count >= targetIds.count {
-            Self.clearSessionFile()
-            return
-        }
-        let saved = SavedSession(
-            bookId: store.book.rawValue, createdAt: Date(),
-            lastActiveAt: Date(), targetWordIds: targetIds,
-            queueWordIds: remaining.map(\.id), stageByWordId: learnStage,
-            completedWordIds: Array(completedIds),
-            wrongCountByWordId: wrongCount,
-            lockedFullFlowWordIds: Array(lockedFullFlow),
-            groupWordIds: groupWords.map(\.id))
-        if let data = try? JSONEncoder().encode(saved) {
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try? data.write(to: url, options: .atomic)
+        guard mode == .learn else { return }
+        guard let engine else { ActiveSessionStore.clear(); return }
+        if engine.isFinished, !engine.snapshot.awaitingGroupReview {
+            ActiveSessionStore.clear()
+        } else {
+            ActiveSessionStore.save(engine.snapshot)
         }
     }
 
     private func restoreSession() -> Bool {
-        guard let url = Self.sessionURL,
-              let data = try? Data(contentsOf: url),
-              let saved = try? JSONDecoder().decode(SavedSession.self, from: data)
-        else { return false }
-        guard saved.bookId == store.book.rawValue,
-              Date().timeIntervalSince(saved.lastActiveAt) < 48 * 3600
-        else { Self.clearSessionFile(); return false }
-        let words = saved.queueWordIds.compactMap { store.word(id: $0) }
-            .filter { store.card(for: $0) == nil }
-        guard !words.isEmpty else { Self.clearSessionFile(); return false }
+        guard let saved = ActiveSessionStore.load() else { return false }
+        // Filter known / already-graded / invalid ids; completed ids stay
+        // so the word counter keeps its denominator.
+        let completed = Set(saved.completedWordIds)
+        let valid = Set(store.bookWords(store.book).filter { word in
+            !store.isKnown(word)
+                && (completed.contains(word.id) || store.card(for: word) == nil)
+        }.map(\.id))
+        guard let restored = LearnSessionEngine(
+            restoring: saved, currentBookId: store.book.rawValue,
+            validWordIds: valid)
+        else { ActiveSessionStore.clear(); return false }
         resetSessionState()
-        queue = words
-        targetIds = saved.targetWordIds
-        completedIds = Set(saved.completedWordIds)
-        learnStage = saved.stageByWordId
-        wrongCount = saved.wrongCountByWordId
-        lockedFullFlow = Set(saved.lockedFullFlowWordIds)
-        groupWords = saved.groupWordIds.compactMap { store.word(id: $0) }
-        finishedCount = completedIds.count
+        queue = []
+        engine = restored
+        groupWords = restored.snapshot.groupWordIds
+            .compactMap { store.word(id: $0) }
+            .filter { !store.isKnown($0) }
+        syncFromEngine()
+        stage = restored.snapshot.awaitingGroupReview && !groupWords.isEmpty
+            ? .groupDone : .front
         return true
     }
 
@@ -344,10 +369,7 @@ struct StudyView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
                     if mode == .learn {
-                        Button("放弃本组") {
-                            Self.clearSessionFile()
-                            restart()
-                        }
+                        Button("放弃本组") { abandonLearn() }
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
@@ -383,6 +405,12 @@ struct StudyView: View {
                 learnFront(word: word)
             } else {
                 reviewFront(word: word)
+            }
+        } else if mode == .learn, let progress = engine?.currentProgress {
+            if progress.stage == .choice {
+                learnFront(word: word)
+            } else {
+                hintFront(word: word, stage: progress.stage.rawValue)
             }
         } else if (learnStage[word.id] ?? 0) == 0 {
             learnFront(word: word)
@@ -503,6 +531,9 @@ struct StudyView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
+            questionShownAt = Date()
+            pausedTotal = 0
+            pausedAt = nil
             speech.play(word: word, accent: store.settings.accent)
         }
     }
@@ -510,6 +541,9 @@ struct StudyView: View {
     private func knowButton(_ title: String, color: Color, correct: Bool) -> some View {
         Button {
             lastCorrect = correct
+            lastElapsed = elapsedNow()
+            lastAnswerFast = lastElapsed <= 2.5
+            submitLearnOutcome()
             stage = .detail
         } label: {
             VStack(spacing: 6) {
@@ -525,6 +559,16 @@ struct StudyView: View {
         .buttonStyle(.plain)
     }
 
+    private func elapsedNow() -> TimeInterval {
+        guard let shown = questionShownAt else { return 999 }
+        return Date().timeIntervalSince(shown) - pausedTotal
+    }
+
+    private func submitLearnOutcome() {
+        guard mode == .learn else { return }
+        _ = engine?.submitAnswer(isCorrect: lastCorrect, elapsed: lastElapsed)
+    }
+
     private func learnFront(word: Word) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -532,6 +576,9 @@ struct StudyView: View {
                     .font(.system(size: 48, weight: .bold))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
+                    .blur(radius: store.settings.blindListen
+                        && store.card(for: word) != nil && !blindRevealed ? 14 : 0)
+                    .onTapGesture { blindRevealed = true }
                 FreqBadge(word: word)
             }
             PronunciationRow(word: word)
@@ -569,13 +616,18 @@ struct StudyView: View {
             bottomAction(word: word)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            if options.isEmpty {
+        .task(id: word.id) {
+            // Bound to word id: 标熟/放弃 switching the word without an
+            // onAppear cycle still regenerates options.
+            if optionsWordId != word.id {
                 makeOptions(word: word)
+                optionsWordId = word.id
                 questionShownAt = Date()
                 pausedTotal = 0
                 pausedAt = nil
             }
+        }
+        .onAppear {
             speech.play(word: word, accent: store.settings.accent)
         }
     }
@@ -595,6 +647,8 @@ struct StudyView: View {
                 if pickedOption == nil {
                     lastCorrect = false
                     pendingGrade = .again
+                    lastElapsed = elapsedNow()
+                    submitLearnOutcome()
                 }
                 stage = .detail
             } label: {
@@ -615,27 +669,7 @@ struct StudyView: View {
     // MARK: - Choose-meaning options
 
     private func makeOptions(word: Word) {
-        // Same-POS distractors first, so the 2.5s fast-answer gate
-        // cannot be gamed by part-of-speech elimination.
-        var distractors: [String] = []
-        var seen: Set<String> = [word.primaryZH]
-        let pool = store.bookWords(store.book)
-        let samePOS = word.primaryPOS.isEmpty ? [] : pool.filter {
-            $0.primaryPOS == word.primaryPOS && $0.id != word.id
-        }
-        for source in [samePOS, pool] {
-            var attempts = 0
-            while distractors.count < 3, attempts < 80 {
-                attempts += 1
-                guard let candidate = source.randomElement() else { break }
-                if seen.insert(candidate.primaryZH).inserted,
-                   !candidate.primaryZH.isEmpty {
-                    distractors.append(candidate.primaryZH)
-                }
-            }
-            if distractors.count >= 3 { break }
-        }
-        options = (distractors + [word.primaryZH]).shuffled()
+        options = store.choiceOptions(for: word)
         pickedOption = nil
     }
 
@@ -649,11 +683,9 @@ struct StudyView: View {
         pendingGrade = correct ? .good : .again
         // Fast = answered within 2.5s of presentation, excluding
         // time spent backgrounded.
-        if let shown = questionShownAt {
-            lastAnswerFast = Date().timeIntervalSince(shown) - pausedTotal <= 2.5
-        } else {
-            lastAnswerFast = false
-        }
+        lastElapsed = elapsedNow()
+        lastAnswerFast = lastElapsed <= 2.5
+        submitLearnOutcome()
         store.recordPractice(correct: correct, word: word)
         if correct { correctFeedback += 1 } else { wrongFeedback += 1 }
         if correct {
@@ -679,7 +711,14 @@ struct StudyView: View {
         if hintShownFor == word.id { hintShownFor = nil }
         if lastCorrect, current >= 2 {
             learnStage[word.id] = nil
-            completeLearnWord(word, grade: .good)
+            let grade = LearnSessionEngine.synthesize(
+                wrongCount: wrongCount[word.id] ?? 0,
+                skippedHint: skippedHintIds.contains(word.id),
+                fastBare: lastAnswerFast)
+            if grade == .again {
+                store.recordPractice(correct: false, word: word)
+            }
+            completeLearnWord(word, grade: grade)
             return
         }
         if !lastCorrect {
@@ -699,10 +738,12 @@ struct StudyView: View {
             // Fast correct choice: skip the example gate, never the
             // bare-word gate.
             learnStage[word.id] = 2
+            skippedHintIds.insert(word.id)
         } else {
             learnStage[word.id] = current + 1
         }
         lastAnswerFast = false
+        optionsWordId = nil
         // Re-test after 2-3 other words, not immediately (working
         // memory) and not only at the very end.
         queue.insert(word, at: min(index + 4, queue.count))
@@ -710,7 +751,6 @@ struct StudyView: View {
             index += 1
             stage = .front
         }
-        saveSession()
     }
 
     private func completeLearnWord(_ word: Word, grade: Grade) {
@@ -725,14 +765,17 @@ struct StudyView: View {
 
     private func moveAfterCompletion() {
         let groupFull = groupWords.count >= max(1, store.settings.groupSize)
-        let queueDone = index + 1 >= queue.count
+        let queueDone = mode == .learn
+            ? (engine?.isFinished ?? true) : index + 1 >= queue.count
         withAnimation(.spring(duration: 0.35)) {
             peek = .none
             options = []
             pickedOption = nil
-            index += 1
+            optionsWordId = nil
+            if mode != .learn { index += 1 }
             if (groupFull || queueDone), !groupWords.isEmpty {
                 stage = .groupDone
+                engine?.setGroupState(ids: groupWords.map(\.id), awaiting: true)
             } else {
                 stage = .front
             }
@@ -740,10 +783,44 @@ struct StudyView: View {
         saveSession()
     }
 
+    /// Learn-mode detail confirmation through the engine; FSRS is
+    /// written exactly once, at graduation, with the synthesized grade.
+    private func confirmLearn(reject: Bool) {
+        guard engine != nil else { return }
+        let event: GraduatedEvent?
+        if reject {
+            if engine?.snapshot.pendingOutcome == nil {
+                _ = engine?.submitAnswer(isCorrect: false, elapsed: lastElapsed)
+                event = engine?.confirmDetailAndAdvance()
+            } else {
+                event = engine?.rejectLastAsForgot()
+            }
+        } else {
+            event = engine?.confirmDetailAndAdvance()
+        }
+        options = []
+        pickedOption = nil
+        optionsWordId = nil
+        questionShownAt = nil
+        if let event, let word = store.word(id: event.wordId) {
+            store.grade(word: word, grade: event.rating)
+            if event.addToWrongBook {
+                store.recordPractice(correct: false, word: word)
+            }
+            if !groupWords.contains(where: { $0.id == word.id }) {
+                groupWords.append(word)
+            }
+        }
+        syncFromEngine()
+        moveAfterCompletion()
+    }
+
     private func nextWrongButtons(word: Word) -> some View {
         HStack(spacing: 0) {
             Button {
-                if store.card(for: word) == nil {
+                if mode == .learn {
+                    confirmLearn(reject: false)
+                } else if store.card(for: word) == nil {
                     advanceLearn(word: word)
                 } else {
                     apply(grade: pendingGrade, word: word)
@@ -760,7 +837,10 @@ struct StudyView: View {
             }
             .buttonStyle(.plain)
             Button {
-                if store.card(for: word) == nil {
+                if mode == .learn {
+                    lastCorrect = false
+                    confirmLearn(reject: true)
+                } else if store.card(for: word) == nil {
                     lastCorrect = false
                     advanceLearn(word: word)
                 } else {
@@ -807,6 +887,7 @@ struct StudyView: View {
                     ForEach(groupWords) { word in
                         HStack(spacing: 8) {
                             if (wrongCount[word.id] ?? 0) > 0
+                                || (engine?.snapshot.wrongWordIds.contains(word.id) ?? false)
                                 || (requeued[word.id] ?? 0) > 0 {
                                 Circle().fill(.orange).frame(width: 8, height: 8)
                             }
@@ -841,8 +922,9 @@ struct StudyView: View {
                 .glassCard()
                 Button("拼写巩固（\(groupWords.count) 词）") { startSpelling() }
                     .buttonStyle(.glassProminent)
-                Button(index >= queue.count ? "完成" : "跳过，继续") {
+                Button(sessionFinished ? "完成" : "跳过，继续") {
                     groupWords = []
+                    engine?.setGroupState(ids: [], awaiting: false)
                     stage = .front
                     saveSession()
                 }
@@ -857,6 +939,10 @@ struct StudyView: View {
     private func startSpelling() {
         spellingQueue = groupWords.shuffled()
         groupWords = []
+        // Exiting during spelling abandons the test consistently:
+        // group state is cleared in the saved session too.
+        engine?.setGroupState(ids: [], awaiting: false)
+        saveSession()
         spellingIndex = 0
         spellingInput = ""
         spellingResult = nil

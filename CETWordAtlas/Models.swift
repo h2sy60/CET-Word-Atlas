@@ -212,6 +212,12 @@ struct TeamData: Codable, Sendable {
     var members: [TeamMember] = []
 }
 
+/// One due-review outcome, for the true-retention dashboard.
+struct ReviewOutcome: Codable, Sendable {
+    var date: Date
+    var correct: Bool
+}
+
 struct ProgressData: Codable, Sendable {
     var cards: [String: CardState] = [:]
     var daily: [String: DailyLog] = [:]
@@ -225,12 +231,14 @@ struct ProgressData: Codable, Sendable {
     /// 标熟/斩词: word id -> when marked known. Excluded from queues.
     var known: [String: Date] = [:]
     var team: TeamData = TeamData()
+    /// Recent due-review outcomes (capped, newest last).
+    var reviewHistory: [ReviewOutcome] = []
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case cards, daily, settings, favorites, notes, wrong, known, team, updatedAt
+        case cards, daily, settings, favorites, notes, wrong, known, team, reviewHistory, updatedAt
     }
 
     /// Tolerate progress files written before favorites/notes existed.
@@ -244,6 +252,8 @@ struct ProgressData: Codable, Sendable {
         wrong = try c.decodeIfPresent([String: Date].self, forKey: .wrong) ?? [:]
         known = try c.decodeIfPresent([String: Date].self, forKey: .known) ?? [:]
         team = try c.decodeIfPresent(TeamData.self, forKey: .team) ?? TeamData()
+        reviewHistory = try c.decodeIfPresent(
+            [ReviewOutcome].self, forKey: .reviewHistory) ?? []
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
             ?? Date(timeIntervalSince1970: 0)
     }

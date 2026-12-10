@@ -8,6 +8,7 @@ final class Store: ObservableObject {
     @Published private(set) var progress = ProgressData()
 
     private let wordsByID: [String: Word]
+    private var distractorCache: [Int: DistractorIndex] = [:]
     private let wordsByHeadword: [String: Word]
 
     init() {
@@ -52,6 +53,15 @@ final class Store: ObservableObject {
     }
 
     func word(id: String) -> Word? { wordsByID[id] }
+
+    /// Layered distractor options (confusable + same POS/band).
+    func choiceOptions(for word: Word) -> [String] {
+        let key = book.rawValue
+        if distractorCache[key] == nil {
+            distractorCache[key] = DistractorIndex(words: bookWords(book))
+        }
+        return distractorCache[key]?.options(for: word) ?? [word.primaryZH]
+    }
 
     func word(headword: String) -> Word? {
         wordsByHeadword[headword.lowercased()]
@@ -107,8 +117,11 @@ final class Store: ObservableObject {
             guard let day = cal.date(byAdding: .day, value: offset, to: today),
                   let next = cal.date(byAdding: .day, value: 1, to: day)
             else { return 0 }
-            return progress.cards.values.filter {
-                offset == 0 ? $0.due < next : ($0.due >= day && $0.due < next)
+            return bookWords(book).filter { word in
+                guard progress.known[word.id] == nil,
+                      let card = progress.cards[word.id] else { return false }
+                return offset == 0 ? card.due < next
+                    : (card.due >= day && card.due < next)
             }.count
         }
     }
@@ -137,23 +150,33 @@ final class Store: ObservableObject {
     }
 
     func dueWords(book: Book, now: Date = Date()) -> [Word] {
-        bookWords(book)
-            .filter { word in
-                guard progress.known[word.id] == nil,
-                      let card = progress.cards[word.id] else { return false }
-                return card.due <= now
-            }
-            .sorted { (progress.cards[$0.id]?.due ?? .distantPast)
-                < (progress.cards[$1.id]?.due ?? .distantPast) }
+        let due = bookWords(book).filter { word in
+            guard progress.known[word.id] == nil,
+                  let card = progress.cards[word.id] else { return false }
+            return card.due <= now
+        }
+        // Family key = first family-member headword (sibling burying).
+        let cards = due.map { word -> DueReviewCard in
+            let card = progress.cards[word.id]!
+            let family = word.fam.first?
+                .split(separator: " ").first.map { $0.lowercased() }
+            return DueReviewCard(
+                wordId: word.id, dueDate: card.due,
+                lastReviewDate: card.lastReview ?? card.firstSeen,
+                stability: card.stability, familyKey: family)
+        }
+        let ordered = FSRSOptimizer.buildReviewQueue(
+            dueCards: cards, normalDailyQuota: max(1, settings.dailyNew), now: now)
+        return ordered.compactMap { word(id: $0.wordId) }
     }
 
-    func newWords(book: Book, limit: Int) -> [Word] {
+    func newWords(book: Book, limit: Int, excluding: Set<String> = []) -> [Word] {
         guard limit > 0 else { return [] }
         let ordered = settings.freqFirst
             ? bookWords(book).sorted { $0.freq > $1.freq }
             : bookWords(book)
         var result: [Word] = []
-        for word in ordered where progress.cards[word.id] == nil && progress.known[word.id] == nil {
+        for word in ordered where progress.cards[word.id] == nil && progress.known[word.id] == nil && !excluding.contains(word.id) {
             result.append(word)
             if result.count >= limit { break }
         }
@@ -211,8 +234,34 @@ final class Store: ObservableObject {
 
     func grade(word: Word, grade: Grade, now: Date = Date()) {
         let existing = progress.cards[word.id]
-        progress.cards[word.id] = FSRS.review(
+        var card = FSRS.review(
             card: existing, grade: grade, now: now, retention: settings.retention)
+        if grade != .again {
+            // Exam-aware cap + load-balancing fuzz on the day interval.
+            let rawDays = Int((card.due.timeIntervalSince(now) / 86400).rounded())
+            var load: [Date: Int] = [:]
+            let cal = Calendar.current
+            for other in bookWords(book) where other.id != word.id {
+                guard progress.known[other.id] == nil,
+                      let otherCard = progress.cards[other.id] else { continue }
+                load[cal.startOfDay(for: otherCard.due), default: 0] += 1
+            }
+            let balanced = FSRSOptimizer.balancedIntervalDays(
+                rawIntervalDays: rawDays, now: now,
+                examDate: settings.examDate > 0
+                    ? Date(timeIntervalSince1970: settings.examDate) : nil,
+                scheduledCountByDay: load)
+            card.due = now.addingTimeInterval(Double(balanced) * 86400)
+        }
+        progress.cards[word.id] = card
+        if existing != nil {
+            progress.reviewHistory.append(
+                ReviewOutcome(date: now, correct: grade != .again))
+            if progress.reviewHistory.count > 2000 {
+                progress.reviewHistory.removeFirst(
+                    progress.reviewHistory.count - 2000)
+            }
+        }
         var log = todayLog(now: now)
         if existing == nil {
             log.newCount += 1
@@ -313,14 +362,23 @@ final class Store: ObservableObject {
 
     /// Word groups for 随身听 / 快速刷词.
     func words(for source: WordSource) -> [Word] {
+        let pool: [Word]
         switch source {
-        case .today: return todayQueue(book: book)
-        case .due: return dueWords(book: book)
-        case .favorites: return favoriteWords
-        case .wrong: return wrongWords
+        case .today: pool = todayQueue(book: book)
+        case .due: pool = dueWords(book: book)
+        case .favorites: pool = favoriteWords
+        case .wrong: pool = wrongWords
         case .learned:
-            return bookWords(book).filter { progress.cards[$0.id] != nil }
+            pool = bookWords(book).filter { progress.cards[$0.id] != nil }
         }
+        return pool.filter { progress.known[$0.id] == nil }
+    }
+
+    /// True retention over the last 30 days: (correct, total).
+    func trueRetention(now: Date = Date()) -> (correct: Int, total: Int) {
+        let cutoff = now.addingTimeInterval(-30 * 86400)
+        let recent = progress.reviewHistory.filter { $0.date >= cutoff }
+        return (recent.filter(\.correct).count, recent.count)
     }
 
     // MARK: - 生词本 + notes
@@ -362,6 +420,7 @@ final class Store: ObservableObject {
         progress.favorites = favorites
         progress.notes = notes
         progress.team = team
+        ActiveSessionStore.clear()
         save()
     }
 
