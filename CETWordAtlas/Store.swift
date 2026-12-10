@@ -87,6 +87,45 @@ final class Store: ObservableObject {
 
     func card(for word: Word) -> CardState? { progress.cards[word.id] }
 
+    func isKnown(_ word: Word) -> Bool { progress.known[word.id] != nil }
+
+    func markKnown(_ word: Word) {
+        progress.known[word.id] = Date()
+        save()
+    }
+
+    func unmarkKnown(_ word: Word) {
+        progress.known[word.id] = nil
+        save()
+    }
+
+    /// Due-review load for the next 7 days (today includes overdue).
+    func dueForecast() -> [Int] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        return (0..<7).map { offset in
+            guard let day = cal.date(byAdding: .day, value: offset, to: today),
+                  let next = cal.date(byAdding: .day, value: 1, to: day)
+            else { return 0 }
+            return progress.cards.values.filter {
+                offset == 0 ? $0.due < next : ($0.due >= day && $0.due < next)
+            }.count
+        }
+    }
+
+    /// Suggested daily new words to finish the book before the exam,
+    /// keeping a 20-day pre-exam buffer.
+    func suggestedDailyNew() -> Int? {
+        guard settings.examDate > 0 else { return nil }
+        let days = Calendar.current.dateComponents(
+            [.day], from: Calendar.current.startOfDay(for: Date()),
+            to: Date(timeIntervalSince1970: settings.examDate)).day ?? 0
+        let usable = days - 20
+        guard usable > 0 else { return nil }
+        let remaining = remainingNewCount(book: book)
+        return max(1, Int(ceil(Double(remaining) / Double(usable))))
+    }
+
     func learnedCount(book: Book) -> Int {
         bookWords(book).reduce(0) { $0 + (progress.cards[$1.id] != nil ? 1 : 0) }
     }
@@ -100,7 +139,8 @@ final class Store: ObservableObject {
     func dueWords(book: Book, now: Date = Date()) -> [Word] {
         bookWords(book)
             .filter { word in
-                guard let card = progress.cards[word.id] else { return false }
+                guard progress.known[word.id] == nil,
+                      let card = progress.cards[word.id] else { return false }
                 return card.due <= now
             }
             .sorted { (progress.cards[$0.id]?.due ?? .distantPast)
@@ -113,7 +153,7 @@ final class Store: ObservableObject {
             ? bookWords(book).sorted { $0.freq > $1.freq }
             : bookWords(book)
         var result: [Word] = []
-        for word in ordered where progress.cards[word.id] == nil {
+        for word in ordered where progress.cards[word.id] == nil && progress.known[word.id] == nil {
             result.append(word)
             if result.count >= limit { break }
         }
@@ -122,7 +162,7 @@ final class Store: ObservableObject {
 
     /// Words still untouched in this book, for quota display.
     func remainingNewCount(book: Book) -> Int {
-        bookWords(book).reduce(0) { $0 + (progress.cards[$1.id] == nil ? 1 : 0) }
+        bookWords(book).reduce(0) { $0 + (progress.cards[$1.id] == nil && progress.known[$1.id] == nil ? 1 : 0) }
     }
 
     /// Today's session: due reviews first, then the remaining new-word quota.

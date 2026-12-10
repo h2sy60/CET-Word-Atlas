@@ -31,6 +31,25 @@ extension View {
     }
 }
 
+/// Example sentence with the target word (incl. common inflections)
+/// highlighted in the theme orange.
+func highlightedExample(_ sentence: String, headword: String) -> AttributedString {
+    var result = AttributedString(sentence)
+    let base = headword.lowercased()
+    guard base.count >= 3 else { return result }
+    let stem = String(base.dropLast(min(2, base.count - 3)))
+    for token in sentence.split(separator: " ") {
+        let clean = token.lowercased().trimmingCharacters(
+            in: CharacterSet.alphanumerics.inverted)
+        guard clean.hasPrefix(stem) else { continue }
+        if let range = result.range(of: String(token)) {
+            result[range].foregroundColor = .orange
+            result[range].font = .body.bold()
+        }
+    }
+    return result
+}
+
 struct LevelBadge: View {
     let word: Word
 
@@ -272,7 +291,7 @@ struct WordDetailView: View {
                 }
                 ForEach(Array(word.examples.enumerated()), id: \.offset) { _, example in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(example.first ?? "")
+                        Text(highlightedExample(example.first ?? "", headword: word.headword))
                         if example.count > 1, !example[1].isEmpty {
                             Text(example[1])
                                 .font(.subheadline)
@@ -317,7 +336,20 @@ struct WordDetailView: View {
                 .navigationTitle(target.headword)
                 .toolbarBackground(.hidden, for: .navigationBar)
             } label: {
-                chipLabel(item, tappable: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(name).font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.right")
+                            .font(.caption2).foregroundStyle(.teal)
+                    }
+                    Text("\(target.primaryPOS) \(target.primaryZH)")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
         } else {

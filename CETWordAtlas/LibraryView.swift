@@ -34,6 +34,15 @@ struct LibraryView: View {
                         row(word)
                     }
                     .listRowBackground(Color.clear)
+                    .swipeActions(edge: .trailing) {
+                        if store.isKnown(word) {
+                            Button("取消标熟") { store.unmarkKnown(word) }
+                                .tint(.orange)
+                        } else {
+                            Button("标熟") { store.markKnown(word) }
+                                .tint(.teal)
+                        }
+                    }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -86,6 +95,10 @@ struct LibraryView: View {
                     Text(word.headword).font(.headline)
                     LevelBadge(word: word)
                     FreqBadge(word: word)
+                    if store.isKnown(word) {
+                        Text("已标熟").font(.caption2.weight(.semibold))
+                            .foregroundStyle(.teal)
+                    }
                 }
                 Text(word.primaryZH)
                     .font(.subheadline)

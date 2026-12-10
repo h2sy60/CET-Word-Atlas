@@ -103,6 +103,7 @@ struct ProfileView: View {
                 subPage("学习数据") {
                     statsCard
                     weeklyCard
+                    forecastCard
                     HeatmapCardView()
                     ReportShareButton()
                 }
@@ -228,6 +229,10 @@ struct ProfileView: View {
                 ),
                 in: 5...30, step: 5
             )
+            Toggle("听音盲测（复习遮拼写）", isOn: Binding(
+                get: { store.settings.blindListen },
+                set: { value in store.updateSettings { $0.blindListen = value } }
+            ))
             Toggle("高频词优先学", isOn: Binding(
                 get: { store.settings.freqFirst },
                 set: { value in store.updateSettings { $0.freqFirst = value } }
@@ -292,6 +297,19 @@ struct ProfileView: View {
                 ),
                 displayedComponents: .date
             )
+            if let suggested = store.suggestedDailyNew() {
+                HStack {
+                    Text("建议每日新词")
+                    Spacer()
+                    Text("\(suggested) 个（考前留 20 天缓冲）")
+                        .foregroundStyle(.secondary)
+                    Button("采用") {
+                        store.updateSettings { $0.dailyNew = suggested }
+                    }
+                    .buttonStyle(.glass)
+                }
+                .font(.subheadline)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("目标记忆率")
@@ -324,6 +342,27 @@ struct ProfileView: View {
             statRow("连续学习", "\(store.streak()) 天")
             statRow("今日新词 / 复习",
                     "\(store.todayLog().newCount) / \(store.todayLog().reviewCount)")
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    private var forecastCard: some View {
+        let counts = store.dueForecast()
+        let labels = ["今天", "明天", "后天", "+3天", "+4天", "+5天", "+6天"]
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("未来 7 天待复习").font(.headline)
+            Chart(Array(zip(labels, counts)), id: \.0) { item in
+                BarMark(
+                    x: .value("日期", item.0),
+                    y: .value("待复习", item.1)
+                )
+                .foregroundStyle(.orange)
+                .annotation(position: .top) {
+                    Text("\(item.1)").font(.caption2)
+                }
+            }
+            .frame(height: 130)
         }
         .padding(18)
         .glassCard()

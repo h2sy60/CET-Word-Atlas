@@ -47,6 +47,10 @@ struct StudyView: View {
     @State private var pausedAt: Date?
     @State private var pausedTotal: TimeInterval = 0
     @State private var lastAnswerFast = false
+    @State private var detailLocked = false
+    @State private var correctFeedback = 0
+    @State private var wrongFeedback = 0
+    @State private var blindRevealed = false
     @Environment(\.scenePhase) private var scenePhase
 
     // Group spelling test state
@@ -102,6 +106,19 @@ struct StudyView: View {
             .onChange(of: store.book) { _, _ in
                 Self.clearSessionFile()
                 restart()
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: correctFeedback)
+            .sensoryFeedback(.error, trigger: wrongFeedback)
+            .onChange(of: index) { _, _ in blindRevealed = false }
+            .onChange(of: stage) { _, newStage in
+                // Anti-misclick cooldown when entering detail on a miss.
+                if newStage == .detail, !lastCorrect || pendingGrade == .again {
+                    detailLocked = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(500))
+                        detailLocked = false
+                    }
+                }
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
@@ -196,6 +213,24 @@ struct StudyView: View {
         pausedAt = nil
         pausedTotal = 0
         lastAnswerFast = false
+    }
+
+    /// 斩词: mark known, drop from queue/target, never review again.
+    private func markKnownCurrent(_ word: Word) {
+        store.markKnown(word)
+        targetIds.removeAll { $0 == word.id }
+        completedIds.remove(word.id)
+        learnStage[word.id] = nil
+        groupWords.removeAll { $0.id == word.id }
+        var kept: [Word] = []
+        for (i, w) in queue.enumerated() where i < index || w.id != word.id {
+            kept.append(w)
+        }
+        queue = kept
+        options = []
+        pickedOption = nil
+        stage = .front
+        saveSession()
     }
 
     /// Bar moves per gate passed; the label counts words only.
@@ -305,6 +340,9 @@ struct StudyView: View {
                     Text("\(completedIds.count) / \(targetIds.count) 词")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
+                    Button("标熟") { markKnownCurrent(word) }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
                     if mode == .learn {
                         Button("放弃本组") {
                             Self.clearSessionFile()
@@ -360,6 +398,8 @@ struct StudyView: View {
                 .font(.system(size: 48, weight: .bold))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
+                .blur(radius: store.settings.blindListen && !blindRevealed ? 14 : 0)
+                .onTapGesture { blindRevealed = true }
             PronunciationRow(word: word)
             RoundedRectangle(cornerRadius: 8)
                 .fill(.white.opacity(0.45))
@@ -412,6 +452,8 @@ struct StudyView: View {
                 .font(.system(size: 48, weight: .bold))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
+                .blur(radius: store.settings.blindListen && stage >= 2 && !blindRevealed ? 14 : 0)
+                .onTapGesture { blindRevealed = true }
             PronunciationRow(word: word)
             RoundedRectangle(cornerRadius: 8)
                 .fill(.white.opacity(0.45))
@@ -422,6 +464,7 @@ struct StudyView: View {
             if stage == 1, hintShownFor != word.id {
                 Button {
                     hintShownFor = word.id
+                    speech.playExample(word: word, accent: store.settings.accent)
                 } label: {
                     VStack(spacing: 6) {
                         Image(systemName: "lightbulb")
@@ -438,7 +481,7 @@ struct StudyView: View {
             }
             if stage == 1, hintShownFor == word.id,
                let ex = word.examples.first, let en = ex.first {
-                Text(en)
+                Text(highlightedExample(en, headword: word.headword))
                     .font(.title3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
@@ -612,6 +655,7 @@ struct StudyView: View {
             lastAnswerFast = false
         }
         store.recordPractice(correct: correct, word: word)
+        if correct { correctFeedback += 1 } else { wrongFeedback += 1 }
         if correct {
             let pickedID = word.id
             Task { @MainActor in
@@ -734,6 +778,8 @@ struct StudyView: View {
             }
             .buttonStyle(.plain)
         }
+        .disabled(detailLocked)
+        .opacity(detailLocked ? 0.45 : 1)
     }
 
     private func apply(grade: Grade, word: Word) {
@@ -753,26 +799,57 @@ struct StudyView: View {
     }
 
     private var groupDoneView: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.teal)
-            Text("本组完成")
-                .font(.title3.bold())
-            Text("已完成 \(completedIds.count) / \(targetIds.count) 词")
-                .foregroundStyle(.secondary)
-            Button("拼写巩固（\(groupWords.count) 词）") { startSpelling() }
-                .buttonStyle(.glassProminent)
-            Button(index >= queue.count ? "完成" : "跳过，继续") {
-                groupWords = []
-                stage = .front
-                saveSession()
+        ScrollView {
+            VStack(spacing: 14) {
+                Text("本组完成 · \(completedIds.count) / \(targetIds.count) 词")
+                    .font(.title3.bold())
+                VStack(spacing: 0) {
+                    ForEach(groupWords) { word in
+                        HStack(spacing: 8) {
+                            if (wrongCount[word.id] ?? 0) > 0
+                                || (requeued[word.id] ?? 0) > 0 {
+                                Circle().fill(.orange).frame(width: 8, height: 8)
+                            }
+                            Button {
+                                speech.play(word: word, accent: store.settings.accent)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(word.headword).font(.headline)
+                                    Text(word.primaryZH)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Spacer()
+                            Button {
+                                store.toggleFavorite(word)
+                            } label: {
+                                Image(systemName: store.isFavorite(word)
+                                    ? "star.fill" : "star")
+                                    .foregroundStyle(.orange)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 8)
+                        Divider().opacity(0.4)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .glassCard()
+                Button("拼写巩固（\(groupWords.count) 词）") { startSpelling() }
+                    .buttonStyle(.glassProminent)
+                Button(index >= queue.count ? "完成" : "跳过，继续") {
+                    groupWords = []
+                    stage = .front
+                    saveSession()
+                }
+                .buttonStyle(.glass)
             }
-            .buttonStyle(.glass)
+            .padding(20)
         }
-        .padding(28)
-        .glassCard()
-        .padding(20)
     }
 
     // MARK: - Group spelling test

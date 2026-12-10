@@ -173,11 +173,13 @@ struct Settings: Codable, Sendable {
     var reminderMinute: Int = 0
     /// Exam date as timeIntervalSince1970, 0 = unset.
     var examDate: Double = 0
+    /// 听音盲测: blur spelling on review/bare-word gates.
+    var blindListen: Bool = false
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case book, bookChosen, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate
+        case book, bookChosen, dailyNew, accent, retention, groupSize, freqFirst, reminderOn, reminderHour, reminderMinute, examDate, blindListen
     }
 
     init(from decoder: Decoder) throws {
@@ -193,6 +195,7 @@ struct Settings: Codable, Sendable {
         reminderHour = try c.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 20
         reminderMinute = try c.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         examDate = try c.decodeIfPresent(Double.self, forKey: .examDate) ?? 0
+        blindListen = try c.decodeIfPresent(Bool.self, forKey: .blindListen) ?? false
     }
 }
 
@@ -219,13 +222,15 @@ struct ProgressData: Codable, Sendable {
     var notes: [String: String] = [:]
     /// 错题本: word id -> last wrong date.
     var wrong: [String: Date] = [:]
+    /// 标熟/斩词: word id -> when marked known. Excluded from queues.
+    var known: [String: Date] = [:]
     var team: TeamData = TeamData()
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case cards, daily, settings, favorites, notes, wrong, team, updatedAt
+        case cards, daily, settings, favorites, notes, wrong, known, team, updatedAt
     }
 
     /// Tolerate progress files written before favorites/notes existed.
@@ -237,6 +242,7 @@ struct ProgressData: Codable, Sendable {
         favorites = try c.decodeIfPresent([String: Date].self, forKey: .favorites) ?? [:]
         notes = try c.decodeIfPresent([String: String].self, forKey: .notes) ?? [:]
         wrong = try c.decodeIfPresent([String: Date].self, forKey: .wrong) ?? [:]
+        known = try c.decodeIfPresent([String: Date].self, forKey: .known) ?? [:]
         team = try c.decodeIfPresent(TeamData.self, forKey: .team) ?? TeamData()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
             ?? Date(timeIntervalSince1970: 0)
