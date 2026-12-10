@@ -1,51 +1,32 @@
 import AVFoundation
 import SwiftUI
 
-/// Deep-space gradient with deterministic stars, so Liquid Glass surfaces
-/// have something to refract.
-struct StarfieldBackground: View {
+/// Plain dark background per HIG: content layer stays quiet, Liquid
+/// Glass is reserved for navigation/controls.
+struct AppBackground: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.04, green: 0.05, blue: 0.16),
-                    Color(red: 0.10, green: 0.08, blue: 0.30),
-                    Color(red: 0.02, green: 0.12, blue: 0.22),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Canvas { context, size in
-                var seed: UInt64 = 0x9E3779B97F4A7C15
-                func next() -> Double {
-                    seed ^= seed << 13
-                    seed ^= seed >> 7
-                    seed ^= seed << 17
-                    return Double(seed % 10000) / 10000
-                }
-                for _ in 0..<140 {
-                    let x = next() * size.width
-                    let y = next() * size.height
-                    let r = 0.6 + next() * 1.7
-                    let alpha = 0.25 + next() * 0.65
-                    let rect = CGRect(x: x, y: y, width: r, height: r)
-                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
-                }
-            }
-        }
+        LinearGradient(
+            colors: [
+                Color(red: 0.03, green: 0.04, blue: 0.08),
+                Color(red: 0.05, green: 0.06, blue: 0.12),
+            ],
+            startPoint: .top, endPoint: .bottom
+        )
         .ignoresSafeArea()
     }
 }
 
 extension View {
     func appBackground() -> some View {
-        background { StarfieldBackground() }
+        background { AppBackground() }
     }
 
-    /// Liquid Glass card surface.
-    func glassCard(cornerRadius: CGFloat = 24, tint: Color? = nil) -> some View {
-        let glass: Glass = tint.map { Glass.regular.tint($0) } ?? .regular
-        return glassEffect(glass, in: RoundedRectangle(cornerRadius: cornerRadius))
+    /// Solid content card (HIG: no Liquid Glass in the content layer).
+    func glassCard(cornerRadius: CGFloat = 16, tint: Color? = nil) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .fill(Color.white.opacity(0.07))
+        )
     }
 }
 
@@ -57,10 +38,8 @@ struct LevelBadge: View {
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .glassEffect(
-                .regular.tint(word.isCET6Addition ? .orange.opacity(0.35) : .teal.opacity(0.35)),
-                in: Capsule()
-            )
+            .foregroundStyle(.secondary)
+            .background(Capsule().fill(Color.white.opacity(0.10)))
     }
 }
 
@@ -73,11 +52,8 @@ struct FreqBadge: View {
                 .font(.caption2.weight(.semibold))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .glassEffect(
-                    .regular.tint(tier == "高频"
-                        ? .red.opacity(0.35) : .yellow.opacity(0.30)),
-                    in: Capsule()
-                )
+                .foregroundStyle(.secondary)
+                .background(Capsule().fill(Color.white.opacity(0.10)))
         }
     }
 }

@@ -11,15 +11,12 @@ struct ContentView: View {
             StudyView()
                 .tabItem { Label("学习", systemImage: "rectangle.stack.fill") }
                 .tag(1)
-            PracticeView()
-                .tabItem { Label("练习", systemImage: "pencil.and.list.clipboard") }
-                .tag(2)
             LibraryView()
                 .tabItem { Label("词库", systemImage: "books.vertical.fill") }
-                .tag(3)
+                .tag(2)
             ProfileView()
                 .tabItem { Label("我的", systemImage: "person.crop.circle.fill") }
-                .tag(4)
+                .tag(3)
         }
         .preferredColorScheme(.dark)
     }

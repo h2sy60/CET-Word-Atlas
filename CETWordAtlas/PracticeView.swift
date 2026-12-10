@@ -29,7 +29,6 @@ struct PracticeView: View {
     @State private var sessionTotal = 0
 
     var body: some View {
-        NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     Picker("练习方式", selection: $mode) {
@@ -38,8 +37,6 @@ struct PracticeView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .padding(6)
-                    .glassCard(cornerRadius: 18)
                     .onChange(of: mode) { _, _ in nextQuestion() }
 
                     if let question {
@@ -52,7 +49,7 @@ struct PracticeView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                .padding(20)
+                .padding(16)
             }
             .appBackground()
             .navigationTitle("练习")
@@ -60,7 +57,6 @@ struct PracticeView: View {
             .onAppear {
                 if question == nil { nextQuestion() }
             }
-        }
     }
 
     /// Prefer words already met; fall back to the start of the book.

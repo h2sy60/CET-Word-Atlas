@@ -148,9 +148,15 @@ struct StudyView: View {
                 FreqBadge(word: word)
             }
             PronunciationRow(word: word)
-            Text("先想一想它的意思，左右滑看例句 / 词族")
+            Text("先想一想它的意思")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            Picker("提示", selection: $peek) {
+                Text("无提示").tag(Peek.none)
+                Text("例句").tag(Peek.examples)
+                Text("词族").tag(Peek.family)
+            }
+            .pickerStyle(.segmented)
             peekPanel(word: word)
             HStack(spacing: 12) {
                 rateButton("不认识", tint: .red) { stage = .detail }
@@ -160,16 +166,6 @@ struct StudyView: View {
         }
         .padding(18)
         .glassCard()
-        .gesture(
-            DragGesture(minimumDistance: 40)
-                .onEnded { value in
-                    if value.translation.width < -60 {
-                        peek = peek == .examples ? .none : .examples
-                    } else if value.translation.width > 60 {
-                        peek = peek == .family ? .none : .family
-                    }
-                }
-        )
         .onAppear {
             speech.play(word: word, accent: store.settings.accent)
         }

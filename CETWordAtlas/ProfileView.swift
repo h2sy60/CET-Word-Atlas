@@ -25,14 +25,17 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
+                    entriesCard
                     settingsCard
                     statsCard
                     weeklyCard
+                    HeatmapCardView()
+                    ReportShareButton()
                     dataCard
                     aboutCard
                 }
-                .padding(20)
+                .padding(16)
             }
             .appBackground()
             .navigationTitle("我的")
@@ -89,6 +92,50 @@ struct ProfileView: View {
                 Text(message ?? "")
             }
         }
+    }
+
+    private var entriesCard: some View {
+        VStack(spacing: 0) {
+            entryRow("生词本", icon: "star.fill",
+                     value: "\(store.favoriteWords.count)") { FavoritesView() }
+            Divider().opacity(0.4)
+            entryRow("错题本", icon: "xmark.circle.fill",
+                     value: "\(store.wrongWords.count)") { WrongBookView() }
+            Divider().opacity(0.4)
+            entryRow("组队打卡", icon: "person.2.fill",
+                     value: store.progress.team.name) { TeamView() }
+            Divider().opacity(0.4)
+            entryRow("练习", icon: "pencil.and.list.clipboard",
+                     value: "") { PracticeView() }
+        }
+        .padding(.horizontal, 16)
+        .glassCard()
+    }
+
+    private func entryRow<Destination: View>(
+        _ title: String, icon: String, value: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .foregroundStyle(.teal)
+                    .frame(width: 24)
+                Text(title).foregroundStyle(.primary)
+                Spacer()
+                if !value.isEmpty {
+                    Text(value).foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var settingsCard: some View {
